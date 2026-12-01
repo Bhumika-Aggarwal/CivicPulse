@@ -12,6 +12,7 @@ import {
   TrendingUp,
   UserCheck,
   HardHat,
+  Map as MapIcon,
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { AuthModal } from './features/auth/AuthModal';
@@ -19,6 +20,7 @@ import { ComplaintForm } from './features/complaints/ComplaintForm';
 import { ComplaintList } from './features/complaints/ComplaintList';
 import { AuthorityDashboard } from './features/authority/AuthorityDashboard';
 import { WorkerPortal } from './features/worker/WorkerPortal';
+import { LiveOperationsMap } from './features/map/LiveOperationsMap';
 
 interface HealthData {
   status: string;
@@ -32,7 +34,7 @@ export function App() {
   const { user, logout } = useAuth();
   const [health, setHealth] = useState<HealthData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'submit' | 'list' | 'authority' | 'worker'>('submit');
+  const [activeTab, setActiveTab] = useState<'submit' | 'list' | 'authority' | 'worker' | 'map'>('submit');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export function App() {
                   CivicPulse
                 </h1>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wider">
-                  Phase 4 Live
+                  Phase 5 Live
                 </span>
               </div>
               <p className="text-[11px] font-medium text-slate-500">Smart City Operations & Citizen Reporting</p>
@@ -180,11 +182,22 @@ export function App() {
               <HardHat className="w-4 h-4" />
               <span>Worker Tasks</span>
             </button>
+            <button
+              onClick={() => setActiveTab('map')}
+              className={`flex items-center space-x-2 px-4 py-2 text-xs font-bold rounded-xl transition-all ${
+                activeTab === 'map'
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-900 border border-transparent hover:border-slate-200'
+              }`}
+            >
+              <MapIcon className="w-4 h-4" />
+              <span>Live Map</span>
+            </button>
           </div>
 
           <div className="hidden sm:flex items-center space-x-2 text-xs font-medium text-slate-500">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Phase 4 Active</span>
+            <span>Phase 5 Active</span>
           </div>
         </div>
 
@@ -209,6 +222,8 @@ export function App() {
         {activeTab === 'authority' && <AuthorityDashboard />}
 
         {activeTab === 'worker' && <WorkerPortal />}
+
+        {activeTab === 'map' && <LiveOperationsMap />}
 
         {/* System Health Status Footer */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">

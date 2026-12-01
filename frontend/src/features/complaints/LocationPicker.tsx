@@ -1,11 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MapPin, Navigation, Crosshair } from 'lucide-react';
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
+import { createSelectorPinIcon } from '../map/mapIcons';
 
 interface LocationPickerProps {
   latitude: number;
   longitude: number;
   onChange: (lat: number, lng: number) => void;
 }
+
+const MapCenterUpdater: React.FC<{ lat: number; lng: number }> = ({ lat, lng }) => {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([lat, lng], map.getZoom(), { animate: true });
+  }, [lat, lng, map]);
+  return null;
+};
+
+const MapClickHandler: React.FC<{ onPick: (lat: number, lng: number) => void }> = ({ onPick }) => {
+  useMapEvents({
+    click(e) {
+      onPick(Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6)));
+    },
+  });
+  return null;
+};
 
 export const LocationPicker: React.FC<LocationPickerProps> = ({ latitude, longitude, onChange }) => {
   const [locating, setLocating] = useState(false);
@@ -29,7 +48,6 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({ latitude, longit
     );
   };
 
-  // Quick preset landmarks
   const presets = [
     { name: 'City Center / MG Road', lat: 12.9752, lng: 77.6083 },
     { name: 'Tech Park / Ring Road', lat: 12.9352, lng: 77.6946 },
@@ -39,16 +57,16 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({ latitude, longit
 
   return (
     <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center space-x-2">
           <div className="w-7 h-7 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-600">
             <MapPin className="w-4 h-4" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Incident Geo-Coordinates
+              Incident Map & Geo-Coordinates
             </label>
-            <p className="text-[11px] text-slate-500">Pick live GPS coordinates or select a common city district</p>
+            <p className="text-[11px] text-slate-500">Click anywhere on the map, use live GPS, or pick a city zone</p>
           </div>
         </div>
 
@@ -63,9 +81,27 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({ latitude, longit
         </button>
       </div>
 
+      {/* Interactive Leaflet Map Picker */}
+      <div className="h-56 w-full rounded-xl overflow-hidden border border-slate-200 shadow-xs relative z-0">
+        <MapContainer
+          center={[latitude, longitude]}
+          zoom={14}
+          scrollWheelZoom={true}
+          className="h-full w-full"
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <MapCenterUpdater lat={latitude} lng={longitude} />
+          <MapClickHandler onPick={onChange} />
+          <Marker position={[latitude, longitude]} icon={createSelectorPinIcon()} />
+        </MapContainer>
+      </div>
+
       {/* Coordinate Input Fields */}
       <div className="grid grid-cols-2 gap-3">
-        <div className="relative">
+        <div>
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1 block">Latitude</span>
           <input
             type="number"
@@ -76,7 +112,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({ latitude, longit
             className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono text-slate-800 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 focus:outline-none transition-all shadow-sm"
           />
         </div>
-        <div className="relative">
+        <div>
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1 block">Longitude</span>
           <input
             type="number"
@@ -114,7 +150,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({ latitude, longit
           <span className="font-mono font-bold text-sky-800">{latitude.toFixed(6)}, {longitude.toFixed(6)}</span>
         </div>
         <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-2 py-0.5 rounded-full">
-          GPS Ready
+          Map Synced
         </span>
       </div>
     </div>

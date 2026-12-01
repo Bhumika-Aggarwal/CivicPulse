@@ -1,7 +1,7 @@
 # CivicPulse — Project State
 
 ## Current Phase
-**Phase 4** — Supervisor Assignment & Worker Field Workflow
+**Phase 5** — Real-Time Worker Tracking & Authority Live Map
 
 ## Phase Status
 | Phase | Name | Status |
@@ -11,11 +11,8 @@
 | 2 | Authentication & RBAC | 🟢 Completed |
 | 3 | Complaint Management | 🟢 Completed |
 | 4 | Assignment & Worker Workflow | 🟢 Completed |
-| 5 | Tracking & Maps | ⬜ Ready to Start |
-| 3 | Complaint Management | ⬜ Not Started |
-| 4 | Assignment & Worker Workflow | ⬜ Not Started |
-| 5 | Tracking & Maps | ⬜ Not Started |
-| 6 | Evidence & Verification | ⬜ Not Started |
+| 5 | Tracking & Maps | 🟢 Completed |
+| 6 | Evidence & Verification | ⬜ Ready to Start |
 | 7 | Alerts & Dashboard | ⬜ Not Started |
 | 8 | Retention, Audit & Deployment | ⬜ Not Started |
 
@@ -27,6 +24,7 @@
 | 3 | No shared `packages/` or workspace hoisting | Simplicity for academic prototype | 2026-11-14 |
 | 4 | Vitest over Jest | Vite-native, faster, better TypeScript support | 2026-11-14 |
 | 5 | Drizzle ORM over Prisma | Lighter, SQL-close, better PostGIS control | 2026-11-14 |
+| 6 | Custom SVG `L.divIcon` Leaflet markers | Avoids Vite static asset path issues and enables status/stale color coding | 2026-12-01 |
 
 ## Open Questions
 1. Target city/jurisdiction for demo data and map bounds
@@ -40,4 +38,4 @@
 9. Worker assignment rejection: enabled? allowed reasons?
 
 ## Last Updated
-2026-11-14
+2026-12-01

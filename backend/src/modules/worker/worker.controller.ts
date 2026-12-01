@@ -3,6 +3,8 @@ import { eq, desc, and } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { complaints, complaintStatusHistory } from '../../db/schema/complaints.js';
 import { assignments, notifications } from '../../db/schema/assignments.js';
+import { locationSessions, locationPoints } from '../../db/schema/tracking.js';
+import { inMemoryLivePositions } from '../tracking/tracking.utils.js';
 import { complaintCategories } from '../../db/schema/categories.js';
 import { departments } from '../../db/schema/departments.js';
 import { logger } from '../../config/logger.js';
@@ -143,6 +145,44 @@ export async function updateTaskStatus(req: Request, res: Response): Promise<voi
       changedBy: req.user.userId,
       note: note || `Worker moved status to ${toStatus}`,
     });
+
+    // Update live position status & record key arrival point if active session exists
+    const livePos = inMemoryLivePositions.get(req.user.userId);
+    if (livePos && livePos.taskId === taskId) {
+      livePos.complaintStatus = toStatus;
+    }
+
+    if (toStatus === 'ARRIVED') {
+      const [activeSession] = await db
+        .select()
+        .from(locationSessions)
+        .where(
+          and(
+            eq(locationSessions.workerId, req.user.userId),
+            eq(locationSessions.assignmentId, taskId),
+            eq(locationSessions.isActive, true)
+          )
+        )
+        .limit(1);
+
+      if (activeSession && livePos) {
+        await db
+          .update(locationSessions)
+          .set({
+            arrivalLatitude: livePos.latitude,
+            arrivalLongitude: livePos.longitude,
+          })
+          .where(eq(locationSessions.id, activeSession.id));
+
+        await db.insert(locationPoints).values({
+          sessionId: activeSession.id,
+          latitude: livePos.latitude,
+          longitude: livePos.longitude,
+          accuracyM: livePos.accuracyM,
+          recordedAt: new Date(),
+        });
+      }
+    }
 
     // Notify citizen about progress
     await db.insert(notifications).values({
