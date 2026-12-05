@@ -9,6 +9,7 @@ import { users } from '../../db/schema/users.js';
 import { departments } from '../../db/schema/departments.js';
 import { complaintCategories } from '../../db/schema/categories.js';
 import { canTransitionComplaintStatus, ComplaintStatus } from '../complaints/lifecycle.js';
+import { recordAuditEvent } from '../audit/audit.service.js';
 import { logger } from '../../config/logger.js';
 
 const verifySchema = z.object({
@@ -188,6 +189,14 @@ export async function assignWorker(req: Request, res: Response): Promise<void> {
       resourceId: complaint.id,
     });
 
+    await recordAuditEvent({
+      actorId: req.user.userId,
+      action: 'COMPLAINT_ASSIGNED',
+      resourceType: 'complaint',
+      resourceId: id,
+      metadata: { workerId, complaintNumber: complaint.complaintNumber },
+    });
+
     res.json({
       success: true,
       data: {
@@ -261,6 +270,14 @@ export async function reassignWorker(req: Request, res: Response): Promise<void>
       message: `Complaint ${complaint.complaintNumber} has been reassigned to you. Reason: ${parsed.data.reason}`,
       resourceType: 'complaint',
       resourceId: complaint.id,
+    });
+
+    await recordAuditEvent({
+      actorId: req.user?.userId,
+      action: 'COMPLAINT_REASSIGNED',
+      resourceType: 'complaint',
+      resourceId: id,
+      metadata: { newWorkerId: parsed.data.workerId, reason: parsed.data.reason },
     });
 
     res.json({ success: true, data: { assignment: newAssignment, message: 'Complaint reassigned.' } });
@@ -345,6 +362,14 @@ export async function verifyResolution(req: Request, res: Response): Promise<voi
       message: `Your complaint ${complaint.complaintNumber} has been verified and marked Resolved.`,
       resourceType: 'complaint',
       resourceId: complaint.id,
+    });
+
+    await recordAuditEvent({
+      actorId: req.user.userId,
+      action: 'COMPLAINT_VERIFIED_RESOLVED',
+      resourceType: 'complaint',
+      resourceId: id,
+      metadata: { complaintNumber: complaint.complaintNumber },
     });
 
     logger.info({ complaintId: id, verifierId: req.user.userId }, 'Complaint verified and resolved');
@@ -434,6 +459,14 @@ export async function rejectResolution(req: Request, res: Response): Promise<voi
       note: `Verification rejected: ${parsed.data.reason}`,
     });
 
+    await recordAuditEvent({
+      actorId: req.user.userId,
+      action: 'RESOLUTION_REJECTED',
+      resourceType: 'complaint',
+      resourceId: id,
+      metadata: { reason: parsed.data.reason },
+    });
+
     res.json({
       success: true,
       data: { status: 'IN_PROGRESS', message: 'Resolution rejected and returned to field worker.' },
@@ -503,6 +536,14 @@ export async function reopenComplaint(req: Request, res: Response): Promise<void
       message: `Complaint ${complaint.complaintNumber} has been reopened for further review: ${parsed.data.reason}`,
       resourceType: 'complaint',
       resourceId: complaint.id,
+    });
+
+    await recordAuditEvent({
+      actorId: req.user.userId,
+      action: 'COMPLAINT_REOPENED',
+      resourceType: 'complaint',
+      resourceId: id,
+      metadata: { reason: parsed.data.reason },
     });
 
     res.json({

@@ -13,6 +13,7 @@ import {
   UserCheck,
   HardHat,
   Map as MapIcon,
+  Settings,
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { AuthModal } from './features/auth/AuthModal';
@@ -22,6 +23,7 @@ import { AuthorityDashboard } from './features/authority/AuthorityDashboard';
 import { WorkerPortal } from './features/worker/WorkerPortal';
 import { LiveOperationsMap } from './features/map/LiveOperationsMap';
 import { NotificationBell } from './features/notifications/NotificationBell';
+import { AdminPortal } from './features/admin/AdminPortal';
 
 interface HealthData {
   status: string;
@@ -35,7 +37,7 @@ export function App() {
   const { user, logout } = useAuth();
   const [health, setHealth] = useState<HealthData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'submit' | 'list' | 'authority' | 'worker' | 'map'>('submit');
+  const [activeTab, setActiveTab] = useState<'submit' | 'list' | 'authority' | 'worker' | 'map' | 'admin'>('submit');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   useEffect(() => {
@@ -65,7 +67,7 @@ export function App() {
                   CivicPulse
                 </h1>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wider">
-                  Phase 7 Live
+                  MVP Complete
                 </span>
               </div>
               <p className="text-[11px] font-medium text-slate-500">Smart City Operations & Citizen Reporting</p>
@@ -195,11 +197,22 @@ export function App() {
               <MapIcon className="w-4 h-4" />
               <span>Live Map</span>
             </button>
+            <button
+              onClick={() => setActiveTab('admin')}
+              className={`flex items-center space-x-2 px-4 py-2 text-xs font-bold rounded-xl transition-all ${
+                activeTab === 'admin'
+                  ? 'bg-slate-900 text-white shadow-md shadow-slate-700/20'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-900 border border-transparent hover:border-slate-200'
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+              <span>Admin Console</span>
+            </button>
           </div>
 
           <div className="hidden sm:flex items-center space-x-2 text-xs font-medium text-slate-500">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Phase 7 Active</span>
+            <span>Phase 8 Active</span>
           </div>
         </div>
 
@@ -226,6 +239,8 @@ export function App() {
         {activeTab === 'worker' && <WorkerPortal />}
 
         {activeTab === 'map' && <LiveOperationsMap />}
+
+        {activeTab === 'admin' && <AdminPortal />}
 
         {/* System Health Status Footer */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">

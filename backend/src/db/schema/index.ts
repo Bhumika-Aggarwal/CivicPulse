@@ -7,3 +7,4 @@ export * from './assignments.js';
 export * from './tracking.js';
 export * from './resolution.js';
 export * from './alerts.js';
+export * from './governance.js';
