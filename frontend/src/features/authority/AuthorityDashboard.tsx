@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Camera,
   BarChart3,
+  Sparkles,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -81,6 +82,11 @@ export const AuthorityDashboard: React.FC = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [reopenId, setReopenId] = useState<string | null>(null);
   const [reopenReason, setReopenReason] = useState('');
+
+  // Phase 9 Advisory AI Summary map
+  const [aiSummaries, setAiSummaries] = useState<
+    Record<string, { summary: string; recommendedAction: string; mode: string }>
+  >({});
 
   const fallbackComplaints: AuthorityComplaint[] = [
     {
@@ -388,6 +394,46 @@ export const AuthorityDashboard: React.FC = () => {
     setActionSuccess('Complaint reopened while preserving prior resolution history.');
   };
 
+  const handleAiSummarize = async (item: AuthorityComplaint) => {
+    const token = localStorage.getItem('civicpulse_token');
+    try {
+      const res = await fetch('http://localhost:4000/api/v1/ai/summarize', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          complaintNumber: item.complaintNumber,
+          title: item.title,
+          description: item.description,
+          status: item.status,
+          priority: item.priority,
+          departmentName: item.departmentName,
+          createdAt: item.createdAt,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAiSummaries((prev) => ({ ...prev, [item.id]: data.data }));
+        return;
+      }
+    } catch {}
+
+    setAiSummaries((prev) => ({
+      ...prev,
+      [item.id]: {
+        mode: 'deterministic_fallback',
+        summary: `[${item.complaintNumber}] ${item.title} (${item.departmentName}, ${item.priority}). Details: "${item.description}"`,
+        recommendedAction:
+          item.status === 'SUBMITTED_FOR_VERIFICATION'
+            ? 'Inspect Before/After evidence photos to Approve or Reject closure.'
+            : `Review ${item.status} queue item and assign available ${item.departmentName} crew.`,
+      },
+    }));
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-6 md:p-8 shadow-sm space-y-6">
       <div className="flex items-center justify-between border-b border-slate-100 pb-5 flex-wrap gap-2">
@@ -577,9 +623,34 @@ export const AuthorityDashboard: React.FC = () => {
                 </div>
                 <h4 className="font-bold text-base text-slate-900 pt-0.5">{item.title}</h4>
                 <p className="text-xs text-slate-600">{item.description}</p>
+                {aiSummaries[item.id] && (
+                  <div className="mt-2 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-indigo-900 flex items-center space-x-1">
+                        <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>AI Advisory Summary ({aiSummaries[item.id].mode})</span>
+                      </span>
+                      <span className="text-[10px] text-indigo-700">Advisory Only</span>
+                    </div>
+                    <p className="text-slate-700 m-0">{aiSummaries[item.id].summary}</p>
+                    <p className="text-indigo-800 font-semibold m-0">
+                      Next Action: {aiSummaries[item.id].recommendedAction}
+                    </p>
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                <button
+                  type="button"
+                  onClick={() => handleAiSummarize(item)}
+                  className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-xl transition-all flex items-center space-x-1"
+                  title="Generate advisory triage summary"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>AI Summary</span>
+                </button>
+
                 {(item.status === 'SUBMITTED' || item.status === 'REOPENED') && (
                   <button
                     onClick={() => setAssigningId(item.id)}

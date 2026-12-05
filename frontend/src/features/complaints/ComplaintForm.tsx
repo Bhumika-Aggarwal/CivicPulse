@@ -1,7 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { LocationPicker } from './LocationPicker';
-import { Send, Image as ImageIcon, AlertCircle, CheckCircle2, Sparkles, Building2, Flag } from 'lucide-react';
+import {
+  Send,
+  Image as ImageIcon,
+  AlertCircle,
+  CheckCircle2,
+  Sparkles,
+  Building2,
+  Flag,
+  Wand2,
+  AlertTriangle,
+} from 'lucide-react';
 
 interface Category {
   id: string;
@@ -11,7 +21,34 @@ interface Category {
   departmentName: string;
 }
 
-export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () => void }> = ({ onSuccess, onRequireAuth }) => {
+interface AiDraftAnalysis {
+  advisoryOnly: boolean;
+  mode: string;
+  categorySuggestion: {
+    categoryCode: string;
+    categoryName: string;
+    departmentName: string;
+    confidence: number;
+  };
+  priorityRecommendation: {
+    priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+    confidence: number;
+    rationale: string;
+  };
+  potentialDuplicates: Array<{
+    id: string;
+    complaintNumber: string;
+    title: string;
+    distanceMeters: number;
+    similarityScore: number;
+  }>;
+  notice: string;
+}
+
+export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () => void }> = ({
+  onSuccess,
+  onRequireAuth,
+}) => {
   const { user } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState('');
@@ -26,7 +63,10 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Fallback categories if backend DB has not seeded yet
+  // Phase 9 Advisory AI state
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiInsight, setAiInsight] = useState<AiDraftAnalysis | null>(null);
+
   const fallbackCategories: Category[] = [
     { id: 'c1', name: 'Pothole & Broken Asphalt', code: 'CAT_POTHOLE', description: 'Road potholes, cracks, or cave-ins', departmentName: 'Roads & Infrastructure' },
     { id: 'c2', name: 'Garbage Dump Overflow', code: 'CAT_GARBAGE', description: 'Uncollected trash bins or illegal dumping', departmentName: 'Public Health & Sanitation' },
@@ -52,6 +92,99 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
         setCategoryId(fallbackCategories[0].id);
       });
   }, []);
+
+  const runLocalPreviewFallback = (t: string, d: string): AiDraftAnalysis => {
+    const text = `${t} ${d}`.toLowerCase();
+    let code = 'CAT_POTHOLE';
+    let name = 'Pothole & Broken Asphalt';
+    let dept = 'Roads & Infrastructure';
+
+    if (/garbage|trash|waste|dump|bin/.test(text)) {
+      code = 'CAT_GARBAGE';
+      name = 'Garbage Dump Overflow';
+      dept = 'Public Health & Sanitation';
+    } else if (/water|pipe|leak|sewage|flood/.test(text)) {
+      code = 'CAT_WATER_LEAK';
+      name = 'Water Pipe Leakage / Burst';
+      dept = 'Water Supply & Sewerage';
+    } else if (/light|lamp|wire|spark|electric|blackout/.test(text)) {
+      code = 'CAT_STREETLIGHT';
+      name = 'Streetlight Failure / Blackout';
+      dept = 'Electrical & Lighting';
+    } else if (/traffic|signal|junction|gridlock/.test(text)) {
+      code = 'CAT_TRAFFIC_SIGNAL';
+      name = 'Traffic Signal Non-Functional';
+      dept = 'Traffic & Road Safety';
+    }
+
+    let prio: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' = 'MEDIUM';
+    let rationale = 'Standard civic request without acute hazard keywords.';
+    if (/live wire|spark|sinkhole|accident|hospital|school/.test(text)) {
+      prio = 'URGENT';
+      rationale = 'Acute safety hazard indicators detected in report text.';
+    } else if (/burst|blocking|flooding|deep pothole|gridlock/.test(text)) {
+      prio = 'HIGH';
+      rationale = 'High disruption or road safety risk detected.';
+    } else if (/minor|cosmetic|faded/.test(text)) {
+      prio = 'LOW';
+      rationale = 'Routine maintenance indicator detected.';
+    }
+
+    return {
+      advisoryOnly: true,
+      mode: 'deterministic_fallback',
+      categorySuggestion: { categoryCode: code, categoryName: name, departmentName: dept, confidence: 0.82 },
+      priorityRecommendation: { priority: prio, confidence: 0.8, rationale },
+      potentialDuplicates: [],
+      notice: 'Advisory only (deterministic fallback). Review before applying.',
+    };
+  };
+
+  const handleAnalyzeDraft = async () => {
+    if (title.trim().length < 3 || description.trim().length < 5) {
+      setError('Enter a short title and description first so AI Assist can analyze it.');
+      return;
+    }
+
+    setError(null);
+    setAiLoading(true);
+    const token = localStorage.getItem('civicpulse_token');
+
+    try {
+      const res = await fetch('http://localhost:4000/api/v1/ai/analyze-draft', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim(),
+          latitude,
+          longitude,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAiInsight(data.data);
+      } else {
+        setAiInsight(runLocalPreviewFallback(title, description));
+      }
+    } catch {
+      setAiInsight(runLocalPreviewFallback(title, description));
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const applySuggestedCategory = () => {
+    if (!aiInsight) return;
+    const match = categories.find((c) => c.code === aiInsight.categorySuggestion.categoryCode);
+    if (match) {
+      setCategoryId(match.id);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +239,7 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
       setDescription('');
       setAddressText('');
       setPhotoUrl('');
+      setAiInsight(null);
       setTimeout(() => {
         onSuccess();
       }, 1500);
@@ -121,17 +255,17 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200/80 p-6 md:p-8 shadow-sm space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-5">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-5 flex-wrap gap-2">
         <div>
           <div className="flex items-center space-x-2">
             <h3 className="text-xl font-bold text-slate-900 tracking-tight">Report a Civic Issue</h3>
             <span className="inline-flex items-center space-x-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100">
               <Sparkles className="w-3 h-3 text-sky-500" />
-              <span>Smart Routing</span>
+              <span>AI Advisory Ready</span>
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Submit road, sanitation, water, or electrical issues. Your report will be automatically routed to the responsible municipal department.
+            Submit road, sanitation, water, or electrical issues. Optionally run AI Smart Assist to auto-check category, urgency, and duplicates.
           </p>
         </div>
       </div>
@@ -147,6 +281,124 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
         <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-xl flex items-center space-x-3">
           <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
           <span className="font-semibold">{success}</span>
+        </div>
+      )}
+
+      {/* Title */}
+      <div>
+        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+          Issue Title / Subject
+        </label>
+        <input
+          type="text"
+          required
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Live exposed electrical wire sparking near school streetlight"
+          className="w-full px-3.5 py-2.5 bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 focus:outline-none transition-all shadow-2xs"
+        />
+      </div>
+
+      {/* Description + AI Smart Assist Trigger */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+            Detailed Description
+          </label>
+          <button
+            type="button"
+            onClick={handleAnalyzeDraft}
+            disabled={aiLoading}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-xs transition-all disabled:opacity-50"
+          >
+            <Wand2 className={`w-3.5 h-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
+            <span>{aiLoading ? 'Analyzing...' : 'AI Smart Assist (Advisory)'}</span>
+          </button>
+        </div>
+
+        <textarea
+          required
+          rows={3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Describe the severity of the problem, whether it's blocking traffic, and any hazards to pedestrians..."
+          className="w-full px-3.5 py-2.5 bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 focus:outline-none transition-all shadow-2xs resize-none"
+        />
+      </div>
+
+      {/* Phase 9 Advisory AI Insights Panel */}
+      {aiInsight && (
+        <div className="p-4 rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 to-violet-50/50 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center space-x-2">
+              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+                AI Advisory Suggestions
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">
+                {aiInsight.mode === 'llm' ? 'LLM Enhanced' : 'Deterministic Engine'}
+              </span>
+            </div>
+            <span className="text-[10px] text-indigo-700 font-medium">Reviewable • Never blocks submit</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="p-3 bg-white rounded-lg border border-indigo-100 flex items-center justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                  Suggested Category ({Math.round(aiInsight.categorySuggestion.confidence * 100)}% conf.)
+                </span>
+                <span className="text-xs font-bold text-slate-800 block">
+                  {aiInsight.categorySuggestion.categoryName}
+                </span>
+                <span className="text-[11px] text-sky-700">
+                  Routes to {aiInsight.categorySuggestion.departmentName}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={applySuggestedCategory}
+                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg shrink-0"
+              >
+                Apply
+              </button>
+            </div>
+
+            <div className="p-3 bg-white rounded-lg border border-indigo-100 flex items-center justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                  Recommended Urgency
+                </span>
+                <span className="text-xs font-bold text-rose-700 block">
+                  {aiInsight.priorityRecommendation.priority}
+                </span>
+                <span className="text-[11px] text-slate-600">
+                  {aiInsight.priorityRecommendation.rationale}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPriority(aiInsight.priorityRecommendation.priority)}
+                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg shrink-0"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+
+          {aiInsight.potentialDuplicates.length > 0 && (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-1 text-xs text-amber-900">
+              <div className="flex items-center space-x-1.5 font-bold">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                <span>Potential Nearby Open Duplicates Found:</span>
+              </div>
+              {aiInsight.potentialDuplicates.map((dup) => (
+                <p key={dup.id} className="text-[11px] m-0">
+                  • <strong>{dup.complaintNumber}</strong>: {dup.title} ({dup.distanceMeters}m away)
+                </p>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -205,36 +457,6 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
             })}
           </div>
         </div>
-      </div>
-
-      {/* Title */}
-      <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-          Issue Title / Subject
-        </label>
-        <input
-          type="text"
-          required
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g. Major water pipe burst creating road sinkhole"
-          className="w-full px-3.5 py-2.5 bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 focus:outline-none transition-all shadow-2xs"
-        />
-      </div>
-
-      {/* Description */}
-      <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-          Detailed Description
-        </label>
-        <textarea
-          required
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describe the severity of the problem, whether it's blocking traffic, and any hazards to pedestrians..."
-          className="w-full px-3.5 py-2.5 bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 focus:outline-none transition-all shadow-2xs resize-none"
-        />
       </div>
 
       {/* Location Picker */}

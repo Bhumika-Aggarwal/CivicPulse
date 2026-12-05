@@ -16,6 +16,7 @@ import { mediaRouter } from './modules/media/media.routes.js';
 import { alertsRouter } from './modules/alerts/alerts.routes.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
+import { aiRouter } from './modules/ai/ai.routes.js';
 
 export const app = express();
 
@@ -49,6 +50,7 @@ app.use('/api/v1/media', mediaRouter);
 app.use('/api/v1/alerts', alertsRouter);
 app.use('/api/v1/notifications', notificationsRouter);
 app.use('/api/v1/admin', adminRouter);
+app.use('/api/v1/ai', aiRouter);
 
 // Health check endpoint
 app.get('/api/v1/health', async (_req: Request, res: Response) => {

@@ -1,7 +1,7 @@
 # CivicPulse — Project State
 
 ## Current Phase
-**Phase 8** — Retention, Audit & Deployment
+**Phase 9** — Optional AI Enhancements (Advisory Layer)
 
 ## Phase Status
 | Phase | Name | Status |
@@ -15,6 +15,7 @@
 | 6 | Evidence & Verification | 🟢 Completed |
 | 7 | Alerts & Dashboard | 🟢 Completed |
 | 8 | Retention, Audit & Deployment | 🟢 Completed |
+| 9 | Optional AI Enhancements | 🟢 Completed |
 
 ## Decisions Log
 | # | Decision | Rationale | Date |
