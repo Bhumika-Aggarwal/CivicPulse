@@ -12,6 +12,7 @@ import { complaintRouter } from './modules/complaints/complaints.routes.js';
 import { authorityRouter } from './modules/authority/authority.routes.js';
 import { workerRouter } from './modules/worker/worker.routes.js';
 import { mapRouter } from './modules/map/map.routes.js';
+import { mediaRouter } from './modules/media/media.routes.js';
 
 export const app = express();
 
@@ -41,6 +42,7 @@ app.use('/api/v1/complaints', complaintRouter);
 app.use('/api/v1/authority', authorityRouter);
 app.use('/api/v1/worker', workerRouter);
 app.use('/api/v1/map', mapRouter);
+app.use('/api/v1/media', mediaRouter);
 
 // Health check endpoint
 app.get('/api/v1/health', async (_req: Request, res: Response) => {

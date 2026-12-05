@@ -1,5 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Clock, MapPin, AlertCircle, RefreshCw, ChevronRight, FileText } from 'lucide-react';
+import {
+  Clock,
+  MapPin,
+  AlertCircle,
+  RefreshCw,
+  ChevronRight,
+  FileText,
+  X,
+  CheckCircle2,
+  Camera,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 interface ComplaintItem {
@@ -17,6 +27,13 @@ interface ComplaintItem {
   departmentName: string;
 }
 
+interface ComplaintDetailData {
+  complaint: ComplaintItem;
+  media: Array<{ id: string; secureUrl: string }>;
+  resolutionEvidence: Array<{ id: string; secureUrl: string; note: string; submittedAt: string }>;
+  history: Array<{ id: string; fromStatus: string | null; toStatus: string; note: string | null; createdAt: string }>;
+}
+
 export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit: () => void }> = ({
   refreshTrigger,
   onSwitchToSubmit,
@@ -25,8 +42,8 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
   const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error] = useState<string | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<ComplaintDetailData | null>(null);
 
-  // Demo sample complaint to show aesthetic layout even before database seeded
   const sampleComplaints: ComplaintItem[] = [
     {
       id: 'demo-1',
@@ -88,6 +105,71 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
     fetchComplaints();
   }, [refreshTrigger, user]);
 
+  const openComplaintDetail = async (item: ComplaintItem) => {
+    if (item.id.startsWith('demo-')) {
+      setSelectedDetail({
+        complaint: item,
+        media: [
+          {
+            id: 'dm-1',
+            secureUrl: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600',
+          },
+        ],
+        resolutionEvidence:
+          item.status === 'RESOLVED'
+            ? [
+                {
+                  id: 'de-1',
+                  secureUrl: 'https://images.unsplash.com/photo-1584467541268-b040f83be3fd?w=600',
+                  note: 'Cleared overflow bin, sanitized pavement, and scheduled extra pickup.',
+                  submittedAt: new Date().toISOString(),
+                },
+              ]
+            : [],
+        history: [
+          ...(item.status === 'RESOLVED'
+            ? [
+                {
+                  id: 'h3',
+                  fromStatus: 'SUBMITTED_FOR_VERIFICATION',
+                  toStatus: 'RESOLVED',
+                  note: 'Verified & closed by sanitation supervisor.',
+                  createdAt: new Date().toISOString(),
+                },
+              ]
+            : []),
+          {
+            id: 'h2',
+            fromStatus: 'SUBMITTED',
+            toStatus: 'ASSIGNED',
+            note: 'Assigned to municipal field crew.',
+            createdAt: new Date(Date.now() - 3600000 * 6).toISOString(),
+          },
+          {
+            id: 'h1',
+            fromStatus: null,
+            toStatus: 'SUBMITTED',
+            note: 'Complaint registered via citizen portal.',
+            createdAt: item.createdAt,
+          },
+        ],
+      });
+      return;
+    }
+
+    const token = localStorage.getItem('civicpulse_token');
+    try {
+      const res = await fetch(`http://localhost:4000/api/v1/complaints/${item.id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSelectedDetail(data.data);
+      }
+    } catch {}
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'SUBMITTED':
@@ -108,6 +190,12 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
         return (
           <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
             ⚡ IN PROGRESS
+          </span>
+        );
+      case 'SUBMITTED_FOR_VERIFICATION':
+        return (
+          <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            🔍 VERIFYING
           </span>
         );
       case 'RESOLVED':
@@ -142,7 +230,7 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
         <div>
           <h3 className="text-xl font-bold text-slate-900 tracking-tight">My Filed Complaints</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Track real-time resolution progress, responsible departments, and field verification.
+            Click any complaint to inspect its timestamped timeline and verified resolution evidence.
           </p>
         </div>
         <button
@@ -185,9 +273,11 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
       ) : (
         <div className="space-y-4">
           {complaints.map((item) => (
-            <div
+            <button
               key={item.id}
-              className="p-5 border border-slate-200 rounded-xl hover:border-sky-300 hover:shadow-md transition-all bg-gradient-to-br from-white to-slate-50/50 space-y-3"
+              type="button"
+              onClick={() => openComplaintDetail(item)}
+              className="w-full text-left p-5 border border-slate-200 rounded-xl hover:border-sky-300 hover:shadow-md transition-all bg-gradient-to-br from-white to-slate-50/50 space-y-3"
             >
               <div className="flex items-start justify-between">
                 <div className="space-y-1">
@@ -217,8 +307,71 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
                   <span>Reported {new Date(item.createdAt).toLocaleDateString()}</span>
                 </div>
               </div>
-            </div>
+            </button>
           ))}
+        </div>
+      )}
+
+      {/* Citizen Resolution Timeline & Evidence Modal */}
+      {selectedDetail && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5 border border-slate-200">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <span className="font-mono text-xs font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">
+                  {selectedDetail.complaint.complaintNumber}
+                </span>
+                <h4 className="text-lg font-bold text-slate-900 mt-1">{selectedDetail.complaint.title}</h4>
+                <p className="text-xs text-slate-500">{selectedDetail.complaint.departmentName}</p>
+              </div>
+              <button
+                onClick={() => setSelectedDetail(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Citizen-Facing Resolution Evidence */}
+            {selectedDetail.resolutionEvidence.length > 0 && (
+              <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
+                <div className="flex items-center space-x-2 text-emerald-900 font-bold text-xs uppercase tracking-wider">
+                  <Camera className="w-4 h-4 text-emerald-600" />
+                  <span>Verified Resolution Evidence</span>
+                </div>
+                <img
+                  src={selectedDetail.resolutionEvidence[0].secureUrl}
+                  alt="Resolution proof"
+                  className="h-44 w-full object-cover rounded-xl border border-emerald-200"
+                />
+                <p className="text-xs text-emerald-950">{selectedDetail.resolutionEvidence[0].note}</p>
+              </div>
+            )}
+
+            {/* Status Timeline */}
+            <div className="space-y-3">
+              <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Timestamped Status Timeline
+              </h5>
+              <div className="space-y-2.5 border-l-2 border-sky-200 pl-4 ml-1">
+                {selectedDetail.history.map((h) => (
+                  <div key={h.id} className="relative">
+                    <div className="w-2.5 h-2.5 rounded-full bg-sky-600 absolute -left-[21px] top-1.5 ring-4 ring-white" />
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800 flex items-center space-x-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
+                        <span>{h.toStatus.replace(/_/g, ' ')}</span>
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(h.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    {h.note && <p className="text-xs text-slate-600 mt-0.5">{h.note}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

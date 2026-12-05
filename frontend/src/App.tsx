@@ -64,7 +64,7 @@ export function App() {
                   CivicPulse
                 </h1>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wider">
-                  Phase 5 Live
+                  Phase 6 Live
                 </span>
               </div>
               <p className="text-[11px] font-medium text-slate-500">Smart City Operations & Citizen Reporting</p>
@@ -197,7 +197,7 @@ export function App() {
 
           <div className="hidden sm:flex items-center space-x-2 text-xs font-medium text-slate-500">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Phase 5 Active</span>
+            <span>Phase 6 Active</span>
           </div>
         </div>
 

@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { getWorkerTasks, acceptTask, updateTaskStatus } from './worker.controller.js';
+import {
+  getWorkerTasks,
+  acceptTask,
+  updateTaskStatus,
+  submitResolution,
+} from './worker.controller.js';
 import {
   startTaskTracking,
   stopTaskTracking,
@@ -15,6 +20,7 @@ workerRouter.use(authorize(['WORKER', 'ADMIN']));
 workerRouter.get('/tasks', getWorkerTasks);
 workerRouter.post('/tasks/:taskId/accept', acceptTask);
 workerRouter.post('/tasks/:taskId/status', updateTaskStatus);
+workerRouter.post('/tasks/:taskId/resolution', submitResolution);
 
 // Phase 5: Live Tracking session controls
 workerRouter.post('/tasks/:taskId/tracking/start', startTaskTracking);

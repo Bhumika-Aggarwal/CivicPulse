@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { eq, desc } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { complaints, complaintMedia, complaintStatusHistory } from '../../db/schema/complaints.js';
+import { resolutionEvidence } from '../../db/schema/resolution.js';
 import { complaintCategories } from '../../db/schema/categories.js';
 import { departments } from '../../db/schema/departments.js';
 import { createComplaintSchema } from './complaints.schema.js';
@@ -198,8 +199,20 @@ export async function getComplaintById(req: Request, res: Response): Promise<voi
       return;
     }
 
-    // Fetch media and status history
+    // Fetch media, resolution evidence, and status history
     const media = await db.select().from(complaintMedia).where(eq(complaintMedia.complaintId, id));
+    const evidence = await db
+      .select({
+        id: resolutionEvidence.id,
+        secureUrl: resolutionEvidence.secureUrl,
+        publicId: resolutionEvidence.publicId,
+        note: resolutionEvidence.note,
+        submittedAt: resolutionEvidence.submittedAt,
+      })
+      .from(resolutionEvidence)
+      .where(eq(resolutionEvidence.complaintId, id))
+      .orderBy(desc(resolutionEvidence.submittedAt));
+
     const history = await db
       .select()
       .from(complaintStatusHistory)
@@ -211,11 +224,45 @@ export async function getComplaintById(req: Request, res: Response): Promise<voi
       data: {
         complaint,
         media,
+        resolutionEvidence: evidence,
         history,
       },
     });
   } catch (error) {
     logger.error({ error }, 'Error fetching complaint details');
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to fetch complaint details.' } });
+  }
+}
+
+export async function getComplaintHistory(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+
+  try {
+    const [complaint] = await db
+      .select({ id: complaints.id, citizenId: complaints.citizenId, departmentId: complaints.departmentId })
+      .from(complaints)
+      .where(eq(complaints.id, id))
+      .limit(1);
+
+    if (!complaint) {
+      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Complaint not found.' } });
+      return;
+    }
+
+    if (req.user?.role === 'CITIZEN' && complaint.citizenId !== req.user.userId) {
+      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.' } });
+      return;
+    }
+
+    const history = await db
+      .select()
+      .from(complaintStatusHistory)
+      .where(eq(complaintStatusHistory.complaintId, id))
+      .orderBy(desc(complaintStatusHistory.createdAt));
+
+    res.json({ success: true, data: history });
+  } catch (error) {
+    logger.error({ error }, 'Error fetching complaint history');
+    res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to fetch history.' } });
   }
 }

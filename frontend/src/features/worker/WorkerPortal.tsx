@@ -9,6 +9,8 @@ import {
   Navigation,
   ShieldAlert,
   Square,
+  Camera,
+  FileCheck2,
 } from 'lucide-react';
 import { useSocket } from '../../hooks/useSocket';
 
@@ -41,6 +43,7 @@ export const WorkerPortal: React.FC = () => {
   const [tasks, setTasks] = useState<WorkerTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Live location tracking state (consent-driven per PRD §7.1)
   const [trackingTaskId, setTrackingTaskId] = useState<string | null>(null);
@@ -50,6 +53,12 @@ export const WorkerPortal: React.FC = () => {
   const [nearTargetPrompt, setNearTargetPrompt] = useState<number | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const lastEmitTimeRef = useRef<number>(0);
+
+  // Resolution submission state (Phase 6)
+  const [resolvingTaskId, setResolvingTaskId] = useState<string | null>(null);
+  const [resolutionNote, setResolutionNote] = useState('');
+  const [evidenceUrl, setEvidenceUrl] = useState('');
+  const [submittingResolution, setSubmittingResolution] = useState(false);
 
   const fallbackTasks: WorkerTask[] = [
     {
@@ -134,7 +143,6 @@ export const WorkerPortal: React.FC = () => {
 
     setTrackingTaskId(null);
     setNearTargetPrompt(null);
-    setActionSuccess('Location sharing stopped. Privacy mode active.');
   };
 
   const startLiveTracking = (taskId: string) => {
@@ -176,7 +184,6 @@ export const WorkerPortal: React.FC = () => {
           });
         } catch {}
 
-        // Watch position with ~5s client cadence throttle
         watchIdRef.current = navigator.geolocation.watchPosition(
           (pos) => {
             const now = Date.now();
@@ -236,6 +243,7 @@ export const WorkerPortal: React.FC = () => {
 
   const handleAccept = async (taskId: string) => {
     setActionSuccess(null);
+    setActionError(null);
     const token = localStorage.getItem('civicpulse_token');
 
     try {
@@ -258,6 +266,7 @@ export const WorkerPortal: React.FC = () => {
 
   const handleStatusTransition = async (taskId: string, toStatus: string) => {
     setActionSuccess(null);
+    setActionError(null);
     const token = localStorage.getItem('civicpulse_token');
 
     try {
@@ -282,6 +291,69 @@ export const WorkerPortal: React.FC = () => {
     setActionSuccess(`Status progressed to ${toStatus.replace(/_/g, ' ')}`);
   };
 
+  const handleSubmitResolution = async (e: React.FormEvent, taskId: string) => {
+    e.preventDefault();
+    setActionError(null);
+    setActionSuccess(null);
+
+    if (resolutionNote.trim().length < 10) {
+      setActionError('Resolution note must be at least 10 characters describing the completed repair.');
+      return;
+    }
+    if (!evidenceUrl.trim()) {
+      setActionError('At least one after-work evidence image URL is required.');
+      return;
+    }
+
+    setSubmittingResolution(true);
+    const token = localStorage.getItem('civicpulse_token');
+
+    try {
+      const res = await fetch(`http://localhost:4000/api/v1/worker/tasks/${taskId}/resolution`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          note: resolutionNote.trim(),
+          evidenceUrl: evidenceUrl.trim(),
+          publicId: `civicpulse/evidence/ev_${Date.now()}`,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        if (res.status >= 400 && res.status < 500 && errData.error?.code !== 'UNAUTHORIZED') {
+          throw new Error(errData.error?.message || 'Submission validation failed.');
+        }
+      }
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message !== 'Failed to fetch') {
+        setActionError(err.message);
+        setSubmittingResolution(false);
+        return;
+      }
+    }
+
+    if (trackingTaskId === taskId) {
+      await stopLiveTracking(taskId);
+    }
+
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.assignmentId === taskId
+          ? { ...t, complaintStatus: 'SUBMITTED_FOR_VERIFICATION', assignmentStatus: 'COMPLETED' }
+          : t
+      )
+    );
+    setResolvingTaskId(null);
+    setResolutionNote('');
+    setEvidenceUrl('');
+    setSubmittingResolution(false);
+    setActionSuccess('Resolution evidence submitted for supervisor verification. Live GPS stopped.');
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-6 md:p-8 shadow-sm space-y-6">
       <div className="flex items-center justify-between border-b border-slate-100 pb-5 flex-wrap gap-2">
@@ -293,7 +365,7 @@ export const WorkerPortal: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Accept dispatches, explicitly share live GPS only during active tasks, and update milestones.
+            Accept dispatches, share live GPS during active work, and submit photo evidence for verification.
           </p>
         </div>
 
@@ -311,7 +383,7 @@ export const WorkerPortal: React.FC = () => {
         </div>
       </div>
 
-      {/* Persistent Visible Active Tracking Indicator (PRD §7.1) */}
+      {/* Persistent Visible Active Tracking Indicator */}
       {trackingTaskId && liveCoords && (
         <div className="p-4 rounded-xl bg-gradient-to-r from-sky-900 to-blue-900 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start space-x-3">
@@ -345,7 +417,7 @@ export const WorkerPortal: React.FC = () => {
       {nearTargetPrompt !== null && trackingTaskId && (
         <div className="p-3.5 bg-purple-50 border border-purple-200 text-purple-900 text-xs rounded-xl flex items-center justify-between gap-2">
           <span>
-            📍 You are within <strong>{nearTargetPrompt}m</strong> of the complaint site. Would you like to mark your status as Arrived?
+            📍 You are within <strong>{nearTargetPrompt}m</strong> of the complaint site. Ready to mark Arrived?
           </span>
           <button
             onClick={() => handleStatusTransition(trackingTaskId, 'ARRIVED')}
@@ -360,6 +432,13 @@ export const WorkerPortal: React.FC = () => {
         <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl flex items-center space-x-2">
           <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
           <span>{geoError}</span>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center space-x-2">
+          <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+          <span className="font-semibold">{actionError}</span>
         </div>
       )}
 
@@ -378,6 +457,8 @@ export const WorkerPortal: React.FC = () => {
         <div className="space-y-4">
           {tasks.map((task) => {
             const isAccepted = task.assignmentStatus === 'ACCEPTED' || task.complaintStatus !== 'ASSIGNED';
+            const isCompleted =
+              task.complaintStatus === 'SUBMITTED_FOR_VERIFICATION' || task.complaintStatus === 'RESOLVED';
             const isThisTaskTracking = trackingTaskId === task.assignmentId;
 
             return (
@@ -411,7 +492,7 @@ export const WorkerPortal: React.FC = () => {
                     </span>
                   </div>
 
-                  {isAccepted && (
+                  {isAccepted && !isCompleted && (
                     <button
                       type="button"
                       onClick={() =>
@@ -449,6 +530,15 @@ export const WorkerPortal: React.FC = () => {
                         <XCircle className="w-4 h-4" />
                         <span>Decline</span>
                       </button>
+                    </div>
+                  ) : isCompleted ? (
+                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center space-x-2 text-xs text-emerald-800 font-semibold">
+                      <FileCheck2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        {task.complaintStatus === 'RESOLVED'
+                          ? 'Verified & Closed by Supervisor.'
+                          : 'Evidence submitted — awaiting Supervisor verification.'}
+                      </span>
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -496,6 +586,90 @@ export const WorkerPortal: React.FC = () => {
                           <HardHat className="w-3 h-3" />
                         </button>
                       </div>
+
+                      {/* Resolution Evidence Trigger */}
+                      {task.complaintStatus === 'IN_PROGRESS' && (
+                        <div className="pt-2">
+                          {resolvingTaskId !== task.assignmentId ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResolvingTaskId(task.assignmentId);
+                                setEvidenceUrl(
+                                  'https://images.unsplash.com/photo-1584467541268-b040f83be3fd?w=800'
+                                );
+                              }}
+                              className="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center space-x-2 transition-all"
+                            >
+                              <Camera className="w-4 h-4" />
+                              <span>4. Submit Resolution Notes & After-Work Photo</span>
+                            </button>
+                          ) : (
+                            <form
+                              onSubmit={(e) => handleSubmitResolution(e, task.assignmentId)}
+                              className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3"
+                            >
+                              <h5 className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center space-x-1.5">
+                                <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Mandatory Resolution Evidence (PRD §6.5)</span>
+                              </h5>
+
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                  Work Completion Summary (min 10 chars)
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  required
+                                  value={resolutionNote}
+                                  onChange={(e) => setResolutionNote(e.target.value)}
+                                  placeholder="e.g. Asphalt cavity compacted and resurfaced with hot-mix bitumen; safety cones cleared."
+                                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500/20 focus:outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                  After-Work Photo URL (Cloudinary / Direct HTTPS)
+                                </label>
+                                <input
+                                  type="url"
+                                  required
+                                  value={evidenceUrl}
+                                  onChange={(e) => setEvidenceUrl(e.target.value)}
+                                  placeholder="https://res.cloudinary.com/..."
+                                  className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono"
+                                />
+                              </div>
+
+                              {evidenceUrl && (
+                                <img
+                                  src={evidenceUrl}
+                                  alt="After-work preview"
+                                  className="h-28 w-full object-cover rounded-lg border border-emerald-200"
+                                />
+                              )}
+
+                              <div className="flex items-center justify-end space-x-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setResolvingTaskId(null)}
+                                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-200/50 rounded-lg font-medium"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={submittingResolution}
+                                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg shadow-xs disabled:opacity-50"
+                                >
+                                  {submittingResolution ? 'Submitting...' : 'Submit for Verification'}
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

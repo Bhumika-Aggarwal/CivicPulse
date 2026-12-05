@@ -1,13 +1,27 @@
 import { Request, Response } from 'express';
 import { eq, desc, and } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../db/client.js';
 import { complaints, complaintStatusHistory } from '../../db/schema/complaints.js';
 import { assignments, notifications } from '../../db/schema/assignments.js';
 import { locationSessions, locationPoints } from '../../db/schema/tracking.js';
+import { resolutionEvidence } from '../../db/schema/resolution.js';
 import { inMemoryLivePositions } from '../tracking/tracking.utils.js';
+import { stopTrackingSession } from '../tracking/tracking.service.js';
+import {
+  canTransitionComplaintStatus,
+  ComplaintStatus,
+  validateResolutionPayload,
+} from '../complaints/lifecycle.js';
 import { complaintCategories } from '../../db/schema/categories.js';
 import { departments } from '../../db/schema/departments.js';
 import { logger } from '../../config/logger.js';
+
+const submitResolutionSchema = z.object({
+  note: z.string().trim().min(10, 'Resolution note must be at least 10 characters').max(2000),
+  evidenceUrl: z.string().url('A valid evidence photo URL is required'),
+  publicId: z.string().min(1, 'Evidence publicId is required').max(255),
+});
 
 export async function getWorkerTasks(req: Request, res: Response): Promise<void> {
   if (!req.user) {
@@ -67,19 +81,16 @@ export async function acceptTask(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // Update assignment to ACCEPTED
     await db
       .update(assignments)
       .set({ status: 'ACCEPTED', acceptedAt: new Date() })
       .where(eq(assignments.id, taskId));
 
-    // Update complaint to ACCEPTED
     await db
       .update(complaints)
       .set({ status: 'ACCEPTED', updatedAt: new Date() })
       .where(eq(complaints.id, assignment.complaintId));
 
-    // Status history
     await db.insert(complaintStatusHistory).values({
       complaintId: assignment.complaintId,
       fromStatus: 'ASSIGNED',
@@ -131,13 +142,25 @@ export async function updateTaskStatus(req: Request, res: Response): Promise<voi
       .where(eq(complaints.id, assignment.complaintId))
       .limit(1);
 
-    // Update complaint status
+    const transition = canTransitionComplaintStatus(
+      complaint.status as ComplaintStatus,
+      toStatus as ComplaintStatus,
+      req.user.role
+    );
+
+    if (!transition.allowed && complaint.status !== toStatus) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_TRANSITION', message: transition.reason },
+      });
+      return;
+    }
+
     await db
       .update(complaints)
       .set({ status: toStatus as any, updatedAt: new Date() })
       .where(eq(complaints.id, assignment.complaintId));
 
-    // Record timeline audit
     await db.insert(complaintStatusHistory).values({
       complaintId: assignment.complaintId,
       fromStatus: complaint.status,
@@ -146,7 +169,6 @@ export async function updateTaskStatus(req: Request, res: Response): Promise<voi
       note: note || `Worker moved status to ${toStatus}`,
     });
 
-    // Update live position status & record key arrival point if active session exists
     const livePos = inMemoryLivePositions.get(req.user.userId);
     if (livePos && livePos.taskId === taskId) {
       livePos.complaintStatus = toStatus;
@@ -184,7 +206,6 @@ export async function updateTaskStatus(req: Request, res: Response): Promise<voi
       }
     }
 
-    // Notify citizen about progress
     await db.insert(notifications).values({
       recipientId: complaint.citizenId,
       type: 'STATUS_UPDATED',
@@ -198,5 +219,131 @@ export async function updateTaskStatus(req: Request, res: Response): Promise<voi
   } catch (error) {
     logger.error({ error }, 'Error updating task status');
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to update task status.' } });
+  }
+}
+
+export async function submitResolution(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED' } });
+    return;
+  }
+
+  const { taskId } = req.params;
+  const parsed = submitResolutionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Resolution note and after-work evidence photo are required.',
+        details: parsed.error.errors,
+      },
+    });
+    return;
+  }
+
+  const domainCheck = validateResolutionPayload(parsed.data);
+  if (!domainCheck.valid) {
+    res.status(400).json({
+      success: false,
+      error: { code: 'EVIDENCE_REQUIRED', message: domainCheck.reason },
+    });
+    return;
+  }
+
+  try {
+    const [assignment] = await db
+      .select()
+      .from(assignments)
+      .where(and(eq(assignments.id, taskId), eq(assignments.workerId, req.user.userId)))
+      .limit(1);
+
+    if (!assignment) {
+      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Assigned task not found.' } });
+      return;
+    }
+
+    const [complaint] = await db
+      .select()
+      .from(complaints)
+      .where(eq(complaints.id, assignment.complaintId))
+      .limit(1);
+
+    const transition = canTransitionComplaintStatus(
+      complaint.status as ComplaintStatus,
+      'SUBMITTED_FOR_VERIFICATION',
+      req.user.role
+    );
+
+    if (!transition.allowed) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_TRANSITION', message: transition.reason },
+      });
+      return;
+    }
+
+    // 1. Save resolution evidence record
+    const [evidence] = await db
+      .insert(resolutionEvidence)
+      .values({
+        complaintId: complaint.id,
+        assignmentId: assignment.id,
+        workerId: req.user.userId,
+        secureUrl: parsed.data.evidenceUrl,
+        publicId: parsed.data.publicId,
+        note: parsed.data.note,
+      })
+      .returning();
+
+    // 2. Update complaint & assignment status
+    await db
+      .update(complaints)
+      .set({ status: 'SUBMITTED_FOR_VERIFICATION', updatedAt: new Date() })
+      .where(eq(complaints.id, complaint.id));
+
+    await db
+      .update(assignments)
+      .set({ status: 'COMPLETED', endedAt: new Date() })
+      .where(eq(assignments.id, assignment.id));
+
+    // 3. Stop active GPS tracking session automatically (PRD §6.4 & §7.4)
+    await stopTrackingSession(req.user.userId, taskId).catch(() => {});
+
+    // 4. Append immutable status history
+    await db.insert(complaintStatusHistory).values({
+      complaintId: complaint.id,
+      fromStatus: complaint.status,
+      toStatus: 'SUBMITTED_FOR_VERIFICATION',
+      changedBy: req.user.userId,
+      note: `Work completed & evidence submitted: ${parsed.data.note}`,
+    });
+
+    // 5. Notify citizen that verification is underway
+    await db.insert(notifications).values({
+      recipientId: complaint.citizenId,
+      type: 'RESOLUTION_SUBMITTED',
+      title: 'Work Completed — Pending Verification',
+      message: `Field work for ${complaint.complaintNumber} has been submitted for supervisor verification.`,
+      resourceType: 'complaint',
+      resourceId: complaint.id,
+    });
+
+    logger.info({ complaintId: complaint.id, evidenceId: evidence.id }, 'Resolution evidence submitted');
+
+    res.status(201).json({
+      success: true,
+      data: {
+        evidence,
+        status: 'SUBMITTED_FOR_VERIFICATION',
+        message: 'Resolution evidence submitted for supervisor verification.',
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Error submitting resolution evidence');
+    res.status(500).json({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to submit resolution evidence.' },
+    });
   }
 }

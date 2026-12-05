@@ -1,7 +1,7 @@
 # CivicPulse — Project State
 
 ## Current Phase
-**Phase 5** — Real-Time Worker Tracking & Authority Live Map
+**Phase 6** — Evidence & Verification
 
 ## Phase Status
 | Phase | Name | Status |
@@ -12,8 +12,8 @@
 | 3 | Complaint Management | 🟢 Completed |
 | 4 | Assignment & Worker Workflow | 🟢 Completed |
 | 5 | Tracking & Maps | 🟢 Completed |
-| 6 | Evidence & Verification | ⬜ Ready to Start |
-| 7 | Alerts & Dashboard | ⬜ Not Started |
+| 6 | Evidence & Verification | 🟢 Completed |
+| 7 | Alerts & Dashboard | ⬜ Ready to Start |
 | 8 | Retention, Audit & Deployment | ⬜ Not Started |
 
 ## Decisions Log
