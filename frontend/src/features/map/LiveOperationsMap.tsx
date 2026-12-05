@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import {
   Map as MapIcon,
   Radio,
@@ -9,6 +9,11 @@ import {
   ListFilter,
   Clock,
   ShieldCheck,
+  CloudRain,
+  Wind,
+  Thermometer,
+  TrafficCone,
+  Flame,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../hooks/useSocket';
@@ -40,6 +45,34 @@ interface LiveWorker {
   updatedAt: number;
 }
 
+interface WeatherResponse {
+  status: 'available' | 'unavailable';
+  provider: string;
+  attribution: string;
+  cached: boolean;
+  data: {
+    temperatureC: number;
+    precipitationMm: number;
+    windSpeedKmh: number;
+    conditionLabel: string;
+  } | null;
+  errorReason?: string;
+}
+
+interface ContextAlert {
+  id: string;
+  source: string;
+  alertType: 'WEATHER' | 'TRAFFIC' | 'DISASTER';
+  severity: string;
+  title: string;
+  description: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  expiresAt: string;
+  isDemo: boolean;
+}
+
 const DEFAULT_CENTER: [number, number] = [12.9716, 77.5946];
 
 const RecenterController: React.FC<{ center: [number, number]; trigger: number }> = ({
@@ -61,10 +94,16 @@ export const LiveOperationsMap: React.FC = () => {
 
   const [complaints, setComplaints] = useState<MapComplaint[]>([]);
   const [workers, setWorkers] = useState<LiveWorker[]>([]);
+  const [weather, setWeather] = useState<WeatherResponse | null>(null);
+  const [alerts, setAlerts] = useState<ContextAlert[]>([]);
+  const [disclaimer, setDisclaimer] = useState<string>('');
   const [isDemoMode, setIsDemoMode] = useState(false);
+
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
   const [showWorkers, setShowWorkers] = useState(true);
+  const [showTrafficLayer, setShowTrafficLayer] = useState(true);
+  const [showDisasterLayer, setShowDisasterLayer] = useState(true);
   const [recenterTrigger, setRecenterTrigger] = useState(0);
   const [nowMs, setNowMs] = useState(Date.now());
 
@@ -109,13 +148,11 @@ export const LiveOperationsMap: React.FC = () => {
     },
   ];
 
-  // Refresh clock every 5s to accurately compute stale worker indicators (>20s)
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 5000);
     return () => clearInterval(timer);
   }, []);
 
-  // Load bounded complaints and scoped active workers
   useEffect(() => {
     const token = localStorage.getItem('civicpulse_token');
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
@@ -139,6 +176,18 @@ export const LiveOperationsMap: React.FC = () => {
         setIsDemoMode(true);
       });
 
+    // Fetch Weather, Traffic & Disaster context (never blocks complaints)
+    fetch(`http://localhost:4000/api/v1/alerts?lat=${DEFAULT_CENTER[0]}&lng=${DEFAULT_CENTER[1]}`)
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && res.data) {
+          setWeather(res.data.weather);
+          setAlerts(res.data.alerts || []);
+          setDisclaimer(res.data.disclaimer || '');
+        }
+      })
+      .catch(() => {});
+
     if (isAuthority) {
       fetch('http://localhost:4000/api/v1/map/workers', {
         headers,
@@ -156,7 +205,6 @@ export const LiveOperationsMap: React.FC = () => {
     }
   }, [user, isAuthority]);
 
-  // Real-time Socket.IO subscription for Supervisor / Admin live worker beacons
   useEffect(() => {
     if (!socket || !connected || !isAuthority) return;
 
@@ -195,6 +243,14 @@ export const LiveOperationsMap: React.FC = () => {
     });
   }, [complaints, statusFilter, priorityFilter]);
 
+  const visibleAlerts = useMemo(() => {
+    return alerts.filter((a) => {
+      if (a.alertType === 'TRAFFIC' && !showTrafficLayer) return false;
+      if (a.alertType === 'DISASTER' && !showDisasterLayer) return false;
+      return true;
+    });
+  }, [alerts, showTrafficLayer, showDisasterLayer]);
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-6 md:p-8 shadow-sm space-y-6">
       {/* Header & Controls */}
@@ -203,7 +259,7 @@ export const LiveOperationsMap: React.FC = () => {
           <div className="flex items-center space-x-2 flex-wrap gap-y-1">
             <h3 className="text-xl font-bold text-slate-900 tracking-tight flex items-center space-x-2">
               <MapIcon className="w-5 h-5 text-sky-600" />
-              <span>City Operations Live Map</span>
+              <span>City Operations Live Map & Alerts</span>
             </h3>
             {isDemoMode && (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 uppercase">
@@ -223,8 +279,8 @@ export const LiveOperationsMap: React.FC = () => {
           </div>
           <p className="text-xs text-slate-500 mt-1">
             {isAuthority
-              ? 'Authorized operational map showing scoped civic incidents and live active field workers.'
-              : 'Bounded incident map showing your reported civic issues. Live worker coordinates remain private to supervisors.'}
+              ? 'Operational map combining scoped complaints, live worker beacons, weather, traffic, and disaster context.'
+              : 'Incident map showing your complaints alongside contextual weather and public city advisories.'}
           </p>
         </div>
 
@@ -238,12 +294,67 @@ export const LiveOperationsMap: React.FC = () => {
         </button>
       </div>
 
-      {/* Filter Bar & Legend */}
+      {/* Weather & Environmental Context Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="md:col-span-2 p-3.5 rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50/80 to-blue-50/50 flex items-center justify-between flex-wrap gap-3">
+          {weather?.status === 'available' && weather.data ? (
+            <>
+              <div className="flex items-center space-x-3">
+                <div className="p-2 rounded-lg bg-sky-600 text-white">
+                  <CloudRain className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      {weather.data.conditionLabel}
+                    </span>
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-sky-700 border border-sky-200">
+                      Open-Meteo {weather.cached ? '• Cached' : '• Live'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{weather.attribution}</p>
+                </div>
+              </div>
+              <div className="flex items-center space-x-4 text-xs font-semibold text-slate-700">
+                <span className="flex items-center space-x-1">
+                  <Thermometer className="w-3.5 h-3.5 text-rose-500" />
+                  <span>{weather.data.temperatureC}°C</span>
+                </span>
+                <span className="flex items-center space-x-1">
+                  <CloudRain className="w-3.5 h-3.5 text-sky-600" />
+                  <span>{weather.data.precipitationMm} mm</span>
+                </span>
+                <span className="flex items-center space-x-1">
+                  <Wind className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{weather.data.windSpeedKmh} km/h</span>
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center space-x-2 text-xs text-slate-600">
+              <CloudRain className="w-4 h-4 text-slate-400" />
+              <span>
+                {weather?.errorReason || 'Weather telemetry standby — core complaint workflow unaffected.'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="p-3.5 rounded-xl border border-amber-200/70 bg-amber-50/50 flex items-center space-x-2.5 text-[11px] text-amber-900">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>
+            {disclaimer ||
+              'CivicPulse is a civic prototype and not an official emergency-response authority.'}
+          </span>
+        </div>
+      </div>
+
+      {/* Filter Bar, Layer Toggles & Legend */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 border border-slate-200/70 rounded-xl p-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-xs font-bold text-slate-600 flex items-center space-x-1">
             <ListFilter className="w-3.5 h-3.5" />
-            <span>Filters:</span>
+            <span>Layers & Filters:</span>
           </span>
 
           <select
@@ -257,6 +368,7 @@ export const LiveOperationsMap: React.FC = () => {
             <option value="ASSIGNED">Assigned</option>
             <option value="ON_THE_WAY">On The Way</option>
             <option value="IN_PROGRESS">In Progress</option>
+            <option value="SUBMITTED_FOR_VERIFICATION">Verifying</option>
             <option value="RESOLVED">Resolved</option>
           </select>
 
@@ -273,6 +385,28 @@ export const LiveOperationsMap: React.FC = () => {
             <option value="LOW">Low</option>
           </select>
 
+          <label className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-700 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showTrafficLayer}
+              onChange={(e) => setShowTrafficLayer(e.target.checked)}
+              className="rounded text-amber-600"
+            />
+            <TrafficCone className="w-3.5 h-3.5 text-amber-600" />
+            <span>Traffic</span>
+          </label>
+
+          <label className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-700 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showDisasterLayer}
+              onChange={(e) => setShowDisasterLayer(e.target.checked)}
+              className="rounded text-rose-600"
+            />
+            <Flame className="w-3.5 h-3.5 text-rose-600" />
+            <span>Advisories</span>
+          </label>
+
           {isAuthority && (
             <label className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-700 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
               <input
@@ -282,12 +416,12 @@ export const LiveOperationsMap: React.FC = () => {
                 className="rounded text-sky-600"
               />
               <Users className="w-3.5 h-3.5 text-sky-600" />
-              <span>Active Workers ({workers.length})</span>
+              <span>Workers ({workers.length})</span>
             </label>
           )}
         </div>
 
-        {/* Distinct Marker Legend (PRD §9) */}
+        {/* Distinct Marker Legend */}
         <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
           <span className="inline-flex items-center space-x-1">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" />
@@ -295,22 +429,12 @@ export const LiveOperationsMap: React.FC = () => {
           </span>
           <span className="inline-flex items-center space-x-1">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block" />
-            <span>High</span>
-          </span>
-          <span className="inline-flex items-center space-x-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-violet-600 inline-block" />
-            <span>Active</span>
+            <span>Traffic / High</span>
           </span>
           <span className="inline-flex items-center space-x-1">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
             <span>Resolved</span>
           </span>
-          {isAuthority && (
-            <span className="inline-flex items-center space-x-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-500 ring-2 ring-sky-200 inline-block" />
-              <span>Worker Beacon</span>
-            </span>
-          )}
         </div>
       </div>
 
@@ -327,6 +451,47 @@ export const LiveOperationsMap: React.FC = () => {
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <RecenterController center={DEFAULT_CENTER} trigger={recenterTrigger} />
+
+          {/* Alert Overlay Zones (Traffic / Disaster / Weather) */}
+          {visibleAlerts.map((alert) => {
+            const color =
+              alert.alertType === 'DISASTER'
+                ? '#e11d48'
+                : alert.alertType === 'TRAFFIC'
+                ? '#d97706'
+                : '#0284c7';
+
+            return (
+              <Circle
+                key={alert.id}
+                center={[alert.latitude, alert.longitude]}
+                radius={alert.radiusMeters}
+                pathOptions={{
+                  color,
+                  fillColor: color,
+                  fillOpacity: 0.16,
+                  weight: 2,
+                  dashArray: alert.isDemo ? '6 4' : undefined,
+                }}
+              >
+                <Popup>
+                  <div className="space-y-1 min-w-[210px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                        {alert.alertType} • {alert.severity}
+                      </span>
+                      {alert.isDemo && (
+                        <span className="text-[10px] font-bold text-rose-700">DEMO DATA</span>
+                      )}
+                    </div>
+                    <p className="font-bold text-xs text-slate-900 m-0">{alert.title}</p>
+                    <p className="text-[11px] text-slate-600 m-0">{alert.description}</p>
+                    <p className="text-[10px] text-slate-400 m-0">Source: {alert.source}</p>
+                  </div>
+                </Popup>
+              </Circle>
+            );
+          })}
 
           {/* Complaint Markers */}
           {filteredComplaints.map((c) => (
@@ -387,6 +552,29 @@ export const LiveOperationsMap: React.FC = () => {
         </MapContainer>
       </div>
 
+      {/* Active Alerts List */}
+      {visibleAlerts.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {visibleAlerts.map((a) => (
+            <div
+              key={a.id}
+              className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1 text-xs"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                  {a.alertType} • {a.severity}
+                </span>
+                {a.isDemo && (
+                  <span className="text-[10px] font-bold text-slate-500">DEMO DATA</span>
+                )}
+              </div>
+              <p className="font-bold text-slate-800">{a.title}</p>
+              <p className="text-[11px] text-slate-600">{a.description}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Privacy Notice for Citizens */}
       {!isAuthority && (
         <div className="p-3 bg-sky-50/70 border border-sky-100 rounded-xl flex items-center space-x-2 text-xs text-sky-900">
@@ -397,7 +585,7 @@ export const LiveOperationsMap: React.FC = () => {
         </div>
       )}
 
-      {/* Accessible List/Table Alternative (PRD §9) */}
+      {/* Accessible List/Table Alternative */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">

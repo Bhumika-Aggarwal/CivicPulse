@@ -24,6 +24,11 @@ const envSchema = z.object({
   LOCATION_PERSIST_INTERVAL_MS: z.coerce.number().default(60000),
   LOCATION_PERSIST_DISTANCE_METERS: z.coerce.number().default(25),
   LOCATION_RETENTION_DAYS: z.coerce.number().default(30),
+
+  WEATHER_API_BASE_URL: z.string().default('https://api.open-meteo.com/v1'),
+  TRAFFIC_API_BASE_URL: z.string().optional(),
+  DISASTER_API_BASE_URL: z.string().optional(),
+  ALERT_CACHE_TTL_SECONDS: z.coerce.number().default(600),
 });
 
 const parseEnv = () => {

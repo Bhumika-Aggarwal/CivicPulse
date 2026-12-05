@@ -514,3 +514,104 @@ export async function reopenComplaint(req: Request, res: Response): Promise<void
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to reopen complaint.' } });
   }
 }
+
+export async function getDashboardSummary(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED' } });
+    return;
+  }
+
+  try {
+    const scopeCondition =
+      req.user.role === 'SUPERVISOR' && req.user.departmentId
+        ? eq(complaints.departmentId, req.user.departmentId)
+        : undefined;
+
+    const rows = await db
+      .select({
+        id: complaints.id,
+        status: complaints.status,
+        priority: complaints.priority,
+        createdAt: complaints.createdAt,
+        categoryName: complaintCategories.name,
+      })
+      .from(complaints)
+      .innerJoin(complaintCategories, eq(complaints.categoryId, complaintCategories.id))
+      .where(scopeCondition);
+
+    const overdueThresholdMs = 48 * 60 * 60 * 1000; // Default 48h SLA
+    const nowMs = Date.now();
+
+    const kpis = {
+      total: rows.length,
+      submitted: 0,
+      unassigned: 0,
+      assigned: 0,
+      inProgress: 0,
+      awaitingVerification: 0,
+      resolved: 0,
+      reopened: 0,
+      overdue: 0,
+    };
+
+    const categoryMap = new Map<string, number>();
+    const priorityMap = new Map<string, number>([
+      ['LOW', 0],
+      ['MEDIUM', 0],
+      ['HIGH', 0],
+      ['URGENT', 0],
+    ]);
+
+    for (const r of rows) {
+      if (r.status === 'SUBMITTED') {
+        kpis.submitted += 1;
+        kpis.unassigned += 1;
+      } else if (r.status === 'REOPENED') {
+        kpis.reopened += 1;
+        kpis.unassigned += 1;
+      } else if (r.status === 'ASSIGNED' || r.status === 'ACCEPTED') {
+        kpis.assigned += 1;
+      } else if (['ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'].includes(r.status)) {
+        kpis.inProgress += 1;
+      } else if (r.status === 'SUBMITTED_FOR_VERIFICATION') {
+        kpis.awaitingVerification += 1;
+      } else if (r.status === 'RESOLVED') {
+        kpis.resolved += 1;
+      }
+
+      if (!['RESOLVED', 'CANCELLED', 'REJECTED'].includes(r.status)) {
+        if (nowMs - r.createdAt.getTime() > overdueThresholdMs) {
+          kpis.overdue += 1;
+        }
+      }
+
+      categoryMap.set(r.categoryName, (categoryMap.get(r.categoryName) || 0) + 1);
+      priorityMap.set(r.priority, (priorityMap.get(r.priority) || 0) + 1);
+    }
+
+    const byCategory = Array.from(categoryMap.entries()).map(([name, count]) => ({
+      name,
+      count,
+    }));
+    const byPriority = Array.from(priorityMap.entries()).map(([name, value]) => ({
+      name,
+      value,
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        kpis,
+        byCategory,
+        byPriority,
+        generatedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Error computing authority dashboard summary');
+    res.status(500).json({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to generate dashboard summary.' },
+    });
+  }
+}

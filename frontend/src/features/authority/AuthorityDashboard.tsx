@@ -10,7 +10,19 @@ import {
   XCircle,
   RotateCcw,
   Camera,
+  BarChart3,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
 
 interface MediaItem {
   id: string;
@@ -196,6 +208,57 @@ export const AuthorityDashboard: React.FC = () => {
 
   const verificationCount = complaints.filter((c) => c.status === 'SUBMITTED_FOR_VERIFICATION').length;
 
+  const dashboardStats = useMemo(() => {
+    const overdueMs = 48 * 60 * 60 * 1000;
+    const now = Date.now();
+    const kpis = {
+      submitted: 0,
+      assigned: 0,
+      inProgress: 0,
+      awaitingVerification: 0,
+      resolved: 0,
+      overdue: 0,
+    };
+    const catMap = new Map<string, number>();
+    const prioMap = new Map<string, number>([
+      ['LOW', 0],
+      ['MEDIUM', 0],
+      ['HIGH', 0],
+      ['URGENT', 0],
+    ]);
+
+    for (const c of complaints) {
+      if (c.status === 'SUBMITTED' || c.status === 'REOPENED') kpis.submitted += 1;
+      else if (c.status === 'ASSIGNED' || c.status === 'ACCEPTED') kpis.assigned += 1;
+      else if (['ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'].includes(c.status)) kpis.inProgress += 1;
+      else if (c.status === 'SUBMITTED_FOR_VERIFICATION') kpis.awaitingVerification += 1;
+      else if (c.status === 'RESOLVED') kpis.resolved += 1;
+
+      if (c.status !== 'RESOLVED' && now - Date.parse(c.createdAt) > overdueMs) {
+        kpis.overdue += 1;
+      }
+
+      const shortCat = c.categoryName.split('&')[0].trim();
+      catMap.set(shortCat, (catMap.get(shortCat) || 0) + 1);
+      prioMap.set(c.priority, (prioMap.get(c.priority) || 0) + 1);
+    }
+
+    return {
+      kpis,
+      byCategory: Array.from(catMap.entries()).map(([name, count]) => ({ name, count })),
+      byPriority: Array.from(prioMap.entries())
+        .filter(([, value]) => value > 0)
+        .map(([name, value]) => ({ name, value })),
+    };
+  }, [complaints]);
+
+  const PRIORITY_COLORS: Record<string, string> = {
+    LOW: '#64748b',
+    MEDIUM: '#0284c7',
+    HIGH: '#d97706',
+    URGENT: '#e11d48',
+  };
+
   const handleAssignSubmit = async (complaintId: string) => {
     setError(null);
     setActionSuccess(null);
@@ -347,6 +410,82 @@ export const AuthorityDashboard: React.FC = () => {
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
         </button>
+      </div>
+
+      {/* KPI Summary Strip & Recharts Operations Analytics */}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="p-3 rounded-xl border border-amber-200/80 bg-amber-50/50">
+            <span className="text-[10px] font-bold uppercase text-amber-800 block">Unassigned</span>
+            <span className="text-xl font-extrabold text-slate-900">{dashboardStats.kpis.submitted}</span>
+          </div>
+          <div className="p-3 rounded-xl border border-sky-200/80 bg-sky-50/50">
+            <span className="text-[10px] font-bold uppercase text-sky-800 block">Assigned</span>
+            <span className="text-xl font-extrabold text-slate-900">{dashboardStats.kpis.assigned}</span>
+          </div>
+          <div className="p-3 rounded-xl border border-indigo-200/80 bg-indigo-50/50">
+            <span className="text-[10px] font-bold uppercase text-indigo-800 block">In Progress</span>
+            <span className="text-xl font-extrabold text-slate-900">{dashboardStats.kpis.inProgress}</span>
+          </div>
+          <div className="p-3 rounded-xl border border-purple-200/80 bg-purple-50/50">
+            <span className="text-[10px] font-bold uppercase text-purple-800 block">Verify Queue</span>
+            <span className="text-xl font-extrabold text-slate-900">{dashboardStats.kpis.awaitingVerification}</span>
+          </div>
+          <div className="p-3 rounded-xl border border-emerald-200/80 bg-emerald-50/50">
+            <span className="text-[10px] font-bold uppercase text-emerald-800 block">Resolved</span>
+            <span className="text-xl font-extrabold text-slate-900">{dashboardStats.kpis.resolved}</span>
+          </div>
+          <div className="p-3 rounded-xl border border-rose-200/80 bg-rose-50/50">
+            <span className="text-[10px] font-bold uppercase text-rose-800 block">Overdue SLA</span>
+            <span className="text-xl font-extrabold text-rose-700">{dashboardStats.kpis.overdue}</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3 flex items-center space-x-1.5">
+              <BarChart3 className="w-3.5 h-3.5 text-sky-600" />
+              <span>Complaints by Category</span>
+            </h4>
+            <div className="h-44 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={dashboardStats.byCategory}>
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="#0284c7" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">
+              Priority Distribution
+            </h4>
+            <div className="h-44 w-full flex items-center">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={dashboardStats.byPriority}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={35}
+                    outerRadius={60}
+                    paddingAngle={4}
+                  >
+                    {dashboardStats.byPriority.map((entry) => (
+                      <Cell key={entry.name} fill={PRIORITY_COLORS[entry.name] || '#0284c7'} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Queue Filter Pills */}

@@ -1,7 +1,7 @@
 # CivicPulse — Project State
 
 ## Current Phase
-**Phase 6** — Evidence & Verification
+**Phase 7** — Alerts & Dashboard
 
 ## Phase Status
 | Phase | Name | Status |
@@ -13,8 +13,8 @@
 | 4 | Assignment & Worker Workflow | 🟢 Completed |
 | 5 | Tracking & Maps | 🟢 Completed |
 | 6 | Evidence & Verification | 🟢 Completed |
-| 7 | Alerts & Dashboard | ⬜ Ready to Start |
-| 8 | Retention, Audit & Deployment | ⬜ Not Started |
+| 7 | Alerts & Dashboard | 🟢 Completed |
+| 8 | Retention, Audit & Deployment | ⬜ Ready to Start |
 
 ## Decisions Log
 | # | Decision | Rationale | Date |

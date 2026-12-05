@@ -21,6 +21,7 @@ import { ComplaintList } from './features/complaints/ComplaintList';
 import { AuthorityDashboard } from './features/authority/AuthorityDashboard';
 import { WorkerPortal } from './features/worker/WorkerPortal';
 import { LiveOperationsMap } from './features/map/LiveOperationsMap';
+import { NotificationBell } from './features/notifications/NotificationBell';
 
 interface HealthData {
   status: string;
@@ -64,7 +65,7 @@ export function App() {
                   CivicPulse
                 </h1>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wider">
-                  Phase 6 Live
+                  Phase 7 Live
                 </span>
               </div>
               <p className="text-[11px] font-medium text-slate-500">Smart City Operations & Citizen Reporting</p>
@@ -72,6 +73,7 @@ export function App() {
           </div>
 
           <div className="flex items-center space-x-3">
+            <NotificationBell />
             {user ? (
               <div className="flex items-center space-x-3">
                 <div className="flex items-center space-x-2.5 bg-slate-100/80 border border-slate-200/60 py-1.5 px-3 rounded-xl text-xs shadow-2xs">
@@ -197,7 +199,7 @@ export function App() {
 
           <div className="hidden sm:flex items-center space-x-2 text-xs font-medium text-slate-500">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Phase 6 Active</span>
+            <span>Phase 7 Active</span>
           </div>
         </div>
 

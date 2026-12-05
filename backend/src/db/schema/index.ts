@@ -6,3 +6,4 @@ export * from './complaints.js';
 export * from './assignments.js';
 export * from './tracking.js';
 export * from './resolution.js';
+export * from './alerts.js';
