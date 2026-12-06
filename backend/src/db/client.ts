@@ -8,7 +8,7 @@ const { Pool } = pg;
 // Pooled connection for API request queries
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
-  ssl: env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+  ssl: env.NODE_ENV === 'production' ? true : undefined,
 });
 
 export const db = drizzle(pool, { schema });

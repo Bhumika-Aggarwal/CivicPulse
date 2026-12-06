@@ -32,8 +32,8 @@ function hasDepartmentAccess(
   if (!user) return false;
   if (user.role === 'ADMIN') return true;
   if (user.role === 'SUPERVISOR') {
-    // If supervisor has an assigned department, enforce strict scoping (PRD §4.3 & §12.4)
-    return !user.departmentId || user.departmentId === complaintDepartmentId;
+    // Fail-closed: supervisor must have an assigned department matching the complaint
+    return Boolean(user.departmentId && user.departmentId === complaintDepartmentId);
   }
   return false;
 }

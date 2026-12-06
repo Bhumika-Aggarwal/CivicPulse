@@ -2,6 +2,7 @@ import { db } from './client.js';
 import { departments } from './schema/departments.js';
 import { complaintCategories } from './schema/categories.js';
 import { users } from './schema/users.js';
+import crypto from 'crypto';
 import { hashPassword } from '../modules/auth/auth.utils.js';
 import { logger } from '../config/logger.js';
 import { eq } from 'drizzle-orm';
@@ -115,7 +116,9 @@ export async function seedDatabase() {
     const existingAdmin = await db.select().from(users).where(eq(users.email, adminEmail)).limit(1);
 
     if (existingAdmin.length === 0) {
-      const passwordHash = await hashPassword('AdminCivicPulse123!');
+      const adminPassword =
+        process.env.SEED_ADMIN_PASSWORD || crypto.randomBytes(12).toString('base64url');
+      const passwordHash = await hashPassword(adminPassword);
       await db.insert(users).values({
         fullName: 'City Administrator',
         email: adminEmail,
@@ -123,7 +126,7 @@ export async function seedDatabase() {
         role: 'ADMIN',
         isActive: true,
       });
-      logger.info('Created default administrator: admin@civicpulse.local (Pass: AdminCivicPulse123!)');
+      logger.info('Created default administrator: admin@civicpulse.local (password set from SEED_ADMIN_PASSWORD or generated securely)');
     }
 
     logger.info('Database seeded successfully.');

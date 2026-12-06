@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
@@ -19,6 +20,17 @@ import { adminRouter } from './modules/admin/admin.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 
 export const app = express();
+app.set('trust proxy', 1);
+
+// Global rate limiter
+app.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
 
 // Security and utility middleware
 app.use(helmet());
@@ -31,6 +43,20 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+// CSRF Origin check for cookie-authenticated state-changing requests
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    const origin = req.headers.origin;
+    if (origin && origin !== env.CLIENT_ORIGIN) {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'CSRF_ORIGIN_MISMATCH', message: 'Invalid request origin' },
+      });
+    }
+  }
+  next();
+});
 app.use(
   pinoHttp({
     logger,
