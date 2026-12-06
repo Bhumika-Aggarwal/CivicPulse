@@ -7,13 +7,14 @@ import {
   X,
   CheckCircle2,
   Camera,
+  Trash2,
 } from 'lucide-react';
 import { useComplaints, UnifiedComplaint } from '../../context/ComplaintContext';
 
 export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit: () => void }> = ({
   onSwitchToSubmit,
 }) => {
-  const { complaints } = useComplaints();
+  const { complaints, deleteComplaint } = useComplaints();
   const [selectedDetail, setSelectedDetail] = useState<UnifiedComplaint | null>(null);
 
   const getStatusBadge = (status: string) => {
@@ -135,9 +136,30 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
                   <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                   <span>{item.addressText || `${item.latitude}, ${item.longitude}`}</span>
                 </div>
-                <div className="flex items-center space-x-1.5 text-slate-400 text-[11px]">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Reported {new Date(item.createdAt).toLocaleDateString()}</span>
+                <div className="flex items-center space-x-3 text-slate-400 text-[11px]">
+                  <span className="flex items-center space-x-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Reported {new Date(item.createdAt).toLocaleDateString()}</span>
+                  </span>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteComplaint(item.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.stopPropagation();
+                        deleteComplaint(item.id);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer"
+                    title="Delete complaint"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </span>
                 </div>
               </div>
             </button>

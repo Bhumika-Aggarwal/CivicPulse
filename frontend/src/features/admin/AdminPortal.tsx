@@ -8,11 +8,12 @@ import {
   FileText,
   UserCheck,
   MapPin,
+  Trash2,
 } from 'lucide-react';
 import { useComplaints } from '../../context/ComplaintContext';
 
 export const AdminPortal: React.FC = () => {
-  const { complaints } = useComplaints();
+  const { complaints, deleteComplaint } = useComplaints();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -140,6 +141,7 @@ export const AdminPortal: React.FC = () => {
                   <th className="py-3 px-4">Priority</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Photos</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -234,6 +236,17 @@ export const AdminPortal: React.FC = () => {
                           <span className="text-[11px] text-slate-400">—</span>
                         )}
                       </div>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => deleteComplaint(c.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Delete complaint"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
                     </td>
                   </tr>
                 ))}

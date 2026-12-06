@@ -45,6 +45,7 @@ interface ComplaintContextType {
   verifyComplaint: (complaintId: string, verifierNote?: string) => void;
   rejectComplaintResolution: (complaintId: string, reason: string) => void;
   reopenComplaint: (complaintId: string, reason: string) => void;
+  deleteComplaint: (complaintId: string) => void;
 }
 
 const ComplaintContext = createContext<ComplaintContextType | undefined>(undefined);
@@ -263,6 +264,10 @@ export const ComplaintProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
   };
 
+  const deleteComplaint = (complaintId: string) => {
+    setComplaints((prev) => prev.filter((c) => c.id !== complaintId));
+  };
+
   return (
     <ComplaintContext.Provider
       value={{
@@ -275,6 +280,7 @@ export const ComplaintProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         verifyComplaint,
         rejectComplaintResolution,
         reopenComplaint,
+        deleteComplaint,
       }}
     >
       {children}
