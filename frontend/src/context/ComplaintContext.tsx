@@ -16,6 +16,8 @@ export interface UnifiedComplaint {
   categoryName: string;
   departmentName: string;
   citizenName: string;
+  citizenId?: string;
+  citizenEmail?: string;
   assignedWorkerId?: string;
   assignedWorkerName?: string;
   assignmentStatus?: 'PENDING' | 'ACCEPTED' | 'COMPLETED';

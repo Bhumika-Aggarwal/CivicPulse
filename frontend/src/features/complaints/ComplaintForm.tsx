@@ -268,6 +268,8 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
         categoryName: selectedCat.name,
         departmentName: selectedCat.departmentName,
         citizenName: user.fullName,
+        citizenId: user.id,
+        citizenEmail: user.email,
         beforeMedia: photoUrl.trim()
           ? [{ id: `bm-${Date.now()}`, secureUrl: photoUrl.trim() }]
           : [],

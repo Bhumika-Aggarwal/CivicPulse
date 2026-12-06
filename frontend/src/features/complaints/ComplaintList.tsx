@@ -10,11 +10,19 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useComplaints, UnifiedComplaint } from '../../context/ComplaintContext';
+import { useAuth } from '../../context/AuthContext';
 
 export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit: () => void }> = ({
   onSwitchToSubmit,
 }) => {
-  const { complaints, deleteComplaint } = useComplaints();
+  const { user } = useAuth();
+  const { complaints: allComplaints, deleteComplaint } = useComplaints();
+  const complaints = allComplaints.filter((c) => {
+    if (!user) return false;
+    if (c.citizenId && user.id) return c.citizenId === user.id;
+    if (c.citizenEmail && user.email) return c.citizenEmail === user.email;
+    return c.citizenName === user.fullName;
+  });
   const [selectedDetail, setSelectedDetail] = useState<UnifiedComplaint | null>(null);
 
   const getStatusBadge = (status: string) => {
