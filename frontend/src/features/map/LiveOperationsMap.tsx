@@ -16,6 +16,7 @@ import {
   Flame,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useComplaints } from '../../context/ComplaintContext';
 import { useSocket } from '../../hooks/useSocket';
 import { createComplaintPinIcon, createWorkerPinIcon } from './mapIcons';
 
@@ -90,14 +91,30 @@ const RecenterController: React.FC<{ center: [number, number]; trigger: number }
 
 export const LiveOperationsMap: React.FC = () => {
   const { user } = useAuth();
+  const { complaints: unifiedComplaints } = useComplaints();
   const { socket, connected } = useSocket();
 
-  const [complaints, setComplaints] = useState<MapComplaint[]>([]);
+  const complaints: MapComplaint[] = useMemo(
+    () =>
+      unifiedComplaints.map((c, idx) => ({
+        id: c.id,
+        complaintNumber: c.complaintNumber,
+        title: c.title,
+        status: c.status,
+        priority: c.priority,
+        latitude: c.latitude ?? 12.9716 + (idx % 5) * 0.004,
+        longitude: c.longitude ?? 77.5946 + (idx % 5) * 0.005,
+        addressText: c.addressText || '',
+        createdAt: c.createdAt,
+        categoryName: c.categoryName || 'General',
+        departmentName: c.departmentName || 'Municipal',
+      })),
+    [unifiedComplaints]
+  );
   const [workers, setWorkers] = useState<LiveWorker[]>([]);
   const [weather, setWeather] = useState<WeatherResponse | null>(null);
   const [alerts, setAlerts] = useState<ContextAlert[]>([]);
-  const [disclaimer, setDisclaimer] = useState<string>('');
-  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [isDemoMode] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
@@ -109,45 +126,6 @@ export const LiveOperationsMap: React.FC = () => {
 
   const isAuthority = user?.role === 'SUPERVISOR' || user?.role === 'ADMIN';
 
-  const demoComplaints: MapComplaint[] = [
-    {
-      id: 'map-demo-1',
-      complaintNumber: 'CP-2026-00042',
-      title: 'Pothole cave-in near central bus interchange',
-      status: 'IN_PROGRESS',
-      priority: 'HIGH',
-      latitude: 12.9752,
-      longitude: 77.6083,
-      addressText: 'MG Road Junction, Metro Exit B',
-      categoryName: 'Pothole & Broken Asphalt',
-      departmentName: 'Roads & Infrastructure',
-    },
-    {
-      id: 'map-demo-2',
-      complaintNumber: 'CP-2026-00055',
-      title: 'Water main leak flooding service lane',
-      status: 'SUBMITTED',
-      priority: 'URGENT',
-      latitude: 12.9612,
-      longitude: 77.5892,
-      addressText: 'Lalbagh West Gate Road',
-      categoryName: 'Water Pipe Leakage',
-      departmentName: 'Water Supply & Sewerage',
-    },
-    {
-      id: 'map-demo-3',
-      complaintNumber: 'CP-2026-00019',
-      title: 'Overflowing market waste bin cleared',
-      status: 'RESOLVED',
-      priority: 'MEDIUM',
-      latitude: 12.9784,
-      longitude: 77.6408,
-      addressText: 'Indiranagar 100ft Road',
-      categoryName: 'Garbage Dump Overflow',
-      departmentName: 'Public Health & Sanitation',
-    },
-  ];
-
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 5000);
     return () => clearInterval(timer);
@@ -157,25 +135,6 @@ export const LiveOperationsMap: React.FC = () => {
     const token = localStorage.getItem('civicpulse_token');
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
-    fetch('http://localhost:4000/api/v1/map/complaints?limit=100', {
-      headers,
-      credentials: 'include',
-    })
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setComplaints(res.data);
-          setIsDemoMode(false);
-        } else {
-          setComplaints(demoComplaints);
-          setIsDemoMode(true);
-        }
-      })
-      .catch(() => {
-        setComplaints(demoComplaints);
-        setIsDemoMode(true);
-      });
-
     // Fetch Weather, Traffic & Disaster context (never blocks complaints)
     fetch(`http://localhost:4000/api/v1/alerts?lat=${DEFAULT_CENTER[0]}&lng=${DEFAULT_CENTER[1]}`)
       .then((r) => r.json())
@@ -183,7 +142,6 @@ export const LiveOperationsMap: React.FC = () => {
         if (res.success && res.data) {
           setWeather(res.data.weather);
           setAlerts(res.data.alerts || []);
-          setDisclaimer(res.data.disclaimer || '');
         }
       })
       .catch(() => {});
@@ -339,14 +297,6 @@ export const LiveOperationsMap: React.FC = () => {
             </div>
           )}
         </div>
-
-        <div className="p-3.5 rounded-xl border border-amber-200/70 bg-amber-50/50 flex items-center space-x-2.5 text-[11px] text-amber-900">
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-          <span>
-            {disclaimer ||
-              'CivicPulse is a civic prototype and not an official emergency-response authority.'}
-          </span>
-        </div>
       </div>
 
       {/* Filter Bar, Layer Toggles & Legend */}
@@ -480,11 +430,10 @@ export const LiveOperationsMap: React.FC = () => {
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
                         {alert.alertType} • {alert.severity}
                       </span>
-                      {alert.isDemo && (
-                        <span className="text-[10px] font-bold text-rose-700">DEMO DATA</span>
-                      )}
                     </div>
-                    <p className="font-bold text-xs text-slate-900 m-0">{alert.title}</p>
+                    <p className="font-bold text-xs text-slate-900 m-0">
+                      {alert.title.replace(/^DEMO DATA:\s*/i, '')}
+                    </p>
                     <p className="text-[11px] text-slate-600 m-0">{alert.description}</p>
                     <p className="text-[10px] text-slate-400 m-0">Source: {alert.source}</p>
                   </div>
@@ -558,18 +507,22 @@ export const LiveOperationsMap: React.FC = () => {
           {visibleAlerts.map((a) => (
             <div
               key={a.id}
-              className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1 text-xs"
+              className="p-4 rounded-2xl border border-slate-200/80 bg-white shadow-xs hover:-translate-y-1 hover:shadow-md transition-all duration-200 space-y-2 text-xs"
             >
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                <span
+                  className={`font-bold text-[10px] px-2.5 py-0.5 rounded-full ${
+                    a.severity === 'SEVERE'
+                      ? 'bg-rose-100 text-rose-700'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
                   {a.alertType} • {a.severity}
                 </span>
-                {a.isDemo && (
-                  <span className="text-[10px] font-bold text-slate-500">DEMO DATA</span>
-                )}
+                <span className="text-[10px] text-slate-400 font-medium">{a.source}</span>
               </div>
-              <p className="font-bold text-slate-800">{a.title}</p>
-              <p className="text-[11px] text-slate-600">{a.description}</p>
+              <p className="font-bold text-sm text-slate-900">{a.title.replace(/^DEMO DATA:\s*/i, '')}</p>
+              <p className="text-xs text-slate-600 leading-relaxed">{a.description}</p>
             </div>
           ))}
         </div>

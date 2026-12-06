@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useComplaints } from '../../context/ComplaintContext';
+import { readImageFileAsDataUrl } from '../../lib/imageUpload';
 import { LocationPicker } from './LocationPicker';
 import {
   Send,
@@ -11,6 +13,7 @@ import {
   Flag,
   Wand2,
   AlertTriangle,
+  Upload,
 } from 'lucide-react';
 
 interface Category {
@@ -50,6 +53,7 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
   onRequireAuth,
 }) => {
   const { user } = useAuth();
+  const { addComplaint, complaints } = useComplaints();
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [title, setTitle] = useState('');
@@ -68,11 +72,11 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
   const [aiInsight, setAiInsight] = useState<AiDraftAnalysis | null>(null);
 
   const fallbackCategories: Category[] = [
-    { id: 'c1', name: 'Pothole & Broken Asphalt', code: 'CAT_POTHOLE', description: 'Road potholes, cracks, or cave-ins', departmentName: 'Roads & Infrastructure' },
-    { id: 'c2', name: 'Garbage Dump Overflow', code: 'CAT_GARBAGE', description: 'Uncollected trash bins or illegal dumping', departmentName: 'Public Health & Sanitation' },
-    { id: 'c3', name: 'Water Pipe Leakage / Burst', code: 'CAT_WATER_LEAK', description: 'Drinking water pipe burst or sewage overflow', departmentName: 'Water Supply & Sewerage' },
-    { id: 'c4', name: 'Streetlight Failure / Blackout', code: 'CAT_STREETLIGHT', description: 'Broken streetlights or exposed live electrical wires', departmentName: 'Electrical & Lighting' },
-    { id: 'c5', name: 'Traffic Signal Non-Functional', code: 'CAT_TRAFFIC_SIGNAL', description: 'Faulty traffic signals causing vehicle congestion', departmentName: 'Traffic & Road Safety' },
+    { id: '00000000-0000-4000-8000-000000000001', name: 'Pothole & Broken Asphalt', code: 'CAT_POTHOLE', description: 'Road potholes, cracks, or cave-ins', departmentName: 'Roads & Infrastructure' },
+    { id: '00000000-0000-4000-8000-000000000002', name: 'Garbage Dump Overflow', code: 'CAT_GARBAGE', description: 'Uncollected trash bins or illegal dumping', departmentName: 'Public Health & Sanitation' },
+    { id: '00000000-0000-4000-8000-000000000003', name: 'Water Pipe Leakage / Burst', code: 'CAT_WATER_LEAK', description: 'Drinking water pipe burst or sewage overflow', departmentName: 'Water Supply & Sewerage' },
+    { id: '00000000-0000-4000-8000-000000000004', name: 'Streetlight Failure / Blackout', code: 'CAT_STREETLIGHT', description: 'Broken streetlights or exposed live electrical wires', departmentName: 'Electrical & Lighting' },
+    { id: '00000000-0000-4000-8000-000000000005', name: 'Traffic Signal Non-Functional', code: 'CAT_TRAFFIC_SIGNAL', description: 'Faulty traffic signals causing vehicle congestion', departmentName: 'Traffic & Road Safety' },
   ];
 
   useEffect(() => {
@@ -235,6 +239,35 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
       }
 
       setSuccess(`Report Registered! Complaint Number: ${data.data.complaint.complaintNumber}`);
+      const selectedCat = categories.find((c) => c.id === categoryId) || fallbackCategories[0];
+      addComplaint({
+        id: data.data.complaint.id || `comp-${Date.now()}`,
+        complaintNumber: data.data.complaint.complaintNumber || `CP-${new Date().getFullYear()}-${String(complaints.length + 1).padStart(5, '0')}`,
+        title,
+        description,
+        status: 'SUBMITTED',
+        priority,
+        latitude,
+        longitude,
+        addressText: addressText.trim() || null,
+        createdAt: new Date().toISOString(),
+        categoryName: selectedCat.name,
+        departmentName: selectedCat.departmentName,
+        citizenName: user.fullName,
+        beforeMedia: photoUrl.trim()
+          ? [{ id: `bm-${Date.now()}`, secureUrl: photoUrl.trim() }]
+          : [],
+        resolutionEvidence: [],
+        history: [
+          {
+            id: `h-${Date.now()}`,
+            fromStatus: null,
+            toStatus: 'SUBMITTED',
+            note: 'Complaint submitted by citizen.',
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      });
       setTitle('');
       setDescription('');
       setAddressText('');
@@ -483,19 +516,74 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
         />
       </div>
 
-      {/* Media Evidence URL */}
-      <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center space-x-1.5">
-          <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
-          <span>Photo Evidence URL (Cloudinary / Image Link)</span>
-        </label>
-        <input
-          type="url"
-          value={photoUrl}
-          onChange={(e) => setPhotoUrl(e.target.value)}
-          placeholder="https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800"
-          className="w-full px-3.5 py-2.5 bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 focus:outline-none transition-all shadow-2xs font-mono text-xs"
-        />
+      {/* Media Evidence Upload from Folder or URL */}
+      <div className="space-y-2.5">
+        <div>
+          <label className="block text-xs font-bold text-slate-800">
+            Before-Work Photo Upload
+          </label>
+          <p className="text-[11px] text-slate-500">
+            Attach a clear photo of the issue to help field crews assess equipment and crew requirements.
+          </p>
+        </div>
+        <div className="border-2 border-dashed border-slate-200 hover:border-sky-300 rounded-2xl p-6 bg-slate-50/60 text-center transition-colors">
+          <div className="w-10 h-10 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center mx-auto mb-2.5">
+            <ImageIcon className="w-5 h-5" />
+          </div>
+          <p className="text-xs font-semibold text-slate-700">
+            Drag and drop an image here, or browse your device
+          </p>
+          <p className="text-[11px] text-slate-400 mt-0.5 mb-3">
+            Supports JPG, PNG, or WebP up to 10 MB
+          </p>
+          <label className="inline-flex items-center justify-center space-x-2 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-2xs">
+            <Upload className="w-3.5 h-3.5 text-sky-600" />
+            <span>Choose Photo from Folder</span>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const dataUrl = await readImageFileAsDataUrl(file);
+                  setPhotoUrl(dataUrl);
+                } catch (err: unknown) {
+                  setError(err instanceof Error ? err.message : 'Failed to load image.');
+                }
+              }}
+            />
+          </label>
+        </div>
+        <div>
+          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+            Optional: Or paste an image URL
+          </label>
+          <input
+            type="text"
+            value={photoUrl.startsWith('data:') ? 'Local photo attached from folder ✓' : photoUrl}
+            onChange={(e) => setPhotoUrl(e.target.value)}
+            placeholder="https://example.com/civic-issue-photo.jpg"
+            className="w-full px-3.5 py-2 bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 focus:outline-none transition-all font-mono"
+          />
+        </div>
+        {photoUrl && (
+          <div className="relative">
+            <img
+              src={photoUrl}
+              alt="Issue preview"
+              className="h-36 w-full object-cover rounded-xl border border-slate-200"
+            />
+            <button
+              type="button"
+              onClick={() => setPhotoUrl('')}
+              className="absolute top-2 right-2 px-2 py-1 bg-slate-900/70 text-white text-[10px] font-bold rounded-lg"
+            >
+              Remove
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Submit Action */}

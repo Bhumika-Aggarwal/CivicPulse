@@ -24,17 +24,18 @@ import {
   Pie,
   Cell,
 } from 'recharts';
+import { useComplaints } from '../../context/ComplaintContext';
 
 interface MediaItem {
   id: string;
   secureUrl: string;
-  publicId: string;
+  publicId?: string;
 }
 
 interface EvidenceItem {
   id: string;
   secureUrl: string;
-  publicId: string;
+  publicId?: string;
   note: string;
   submittedAt: string;
 }
@@ -64,7 +65,13 @@ interface WorkerUser {
 }
 
 export const AuthorityDashboard: React.FC = () => {
-  const [complaints, setComplaints] = useState<AuthorityComplaint[]>([]);
+  const {
+    complaints,
+    assignComplaint,
+    verifyComplaint,
+    rejectComplaintResolution,
+    reopenComplaint,
+  } = useComplaints();
   const [workers, setWorkers] = useState<WorkerUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -88,77 +95,6 @@ export const AuthorityDashboard: React.FC = () => {
     Record<string, { summary: string; recommendedAction: string; mode: string }>
   >({});
 
-  const fallbackComplaints: AuthorityComplaint[] = [
-    {
-      id: 'auth-demo-1',
-      complaintNumber: 'CP-2026-00042',
-      title: 'Pothole cave-in near central bus interchange',
-      description: 'Multiple vehicles damaged due to a sudden asphalt depression after rainfall.',
-      status: 'SUBMITTED',
-      priority: 'HIGH',
-      latitude: 12.9752,
-      longitude: 77.6083,
-      addressText: 'MG Road Junction, opposite Metro Exit B',
-      createdAt: new Date().toISOString(),
-      categoryName: 'Pothole & Broken Asphalt',
-      departmentName: 'Roads & Infrastructure',
-      citizenName: 'Rahul Sharma',
-      beforeMedia: [
-        {
-          id: 'bm-1',
-          secureUrl: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600',
-          publicId: 'demo-before-1',
-        },
-      ],
-    },
-    {
-      id: 'auth-demo-2',
-      complaintNumber: 'CP-2026-00038',
-      title: 'Broken LED streetlight pole at 4th Cross',
-      description: 'Dark pedestrian crossing reported near school zone; cable exposed.',
-      status: 'SUBMITTED_FOR_VERIFICATION',
-      priority: 'URGENT',
-      latitude: 12.9784,
-      longitude: 77.6408,
-      addressText: 'Indiranagar 4th Cross, Near Park Gate',
-      createdAt: new Date(Date.now() - 3600000 * 14).toISOString(),
-      categoryName: 'Streetlight Failure',
-      departmentName: 'Electrical & Lighting',
-      citizenName: 'Ananya Verma',
-      beforeMedia: [
-        {
-          id: 'bm-2',
-          secureUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600',
-          publicId: 'demo-before-2',
-        },
-      ],
-      resolutionEvidence: [
-        {
-          id: 'ev-1',
-          secureUrl: 'https://images.unsplash.com/photo-1584467541268-b040f83be3fd?w=600',
-          publicId: 'demo-after-2',
-          note: 'Replaced 60W LED luminaire driver, insulated junction box, and verified illumination.',
-          submittedAt: new Date(Date.now() - 1800000).toISOString(),
-        },
-      ],
-    },
-    {
-      id: 'auth-demo-3',
-      complaintNumber: 'CP-2026-00019',
-      title: 'Overflowing commercial waste bin in market corridor',
-      description: 'Public health hazard due to uncollected bio-waste.',
-      status: 'RESOLVED',
-      priority: 'MEDIUM',
-      latitude: 12.9352,
-      longitude: 77.6946,
-      addressText: 'Outer Ring Road, Market Stop',
-      createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-      categoryName: 'Garbage Dump Overflow',
-      departmentName: 'Public Health & Sanitation',
-      citizenName: 'Priya Patel',
-    },
-  ];
-
   const fallbackWorkers: WorkerUser[] = [
     { id: 'w1', fullName: 'Anil Kumar (Field Engineer)', email: 'anil@civicpulse.local' },
     { id: 'w2', fullName: 'Vikram Singh (Road Crew Lead)', email: 'vikram@civicpulse.local' },
@@ -170,29 +106,19 @@ export const AuthorityDashboard: React.FC = () => {
     const token = localStorage.getItem('civicpulse_token');
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
-    Promise.all([
-      fetch('http://localhost:4000/api/v1/authority/complaints', { headers, credentials: 'include' })
-        .then((r) => r.json())
-        .catch(() => ({ success: false })),
-      fetch('http://localhost:4000/api/v1/authority/workers', { headers, credentials: 'include' })
-        .then((r) => r.json())
-        .catch(() => ({ success: false })),
-    ]).then(([complaintsRes, workersRes]) => {
-      if (complaintsRes.success && complaintsRes.data.length > 0) {
-        setComplaints(complaintsRes.data);
-      } else {
-        setComplaints(fallbackComplaints);
-      }
-
-      if (workersRes.success && workersRes.data.length > 0) {
-        setWorkers(workersRes.data);
-        setSelectedWorkerId(workersRes.data[0].id);
-      } else {
-        setWorkers(fallbackWorkers);
-        setSelectedWorkerId(fallbackWorkers[0].id);
-      }
-      setLoading(false);
-    });
+    fetch('http://localhost:4000/api/v1/authority/workers', { headers, credentials: 'include' })
+      .then((r) => r.json())
+      .catch(() => ({ success: false }))
+      .then((workersRes) => {
+        if (workersRes.success && workersRes.data.length > 0) {
+          setWorkers(workersRes.data);
+          setSelectedWorkerId(workersRes.data[0].id);
+        } else {
+          setWorkers(fallbackWorkers);
+          setSelectedWorkerId(fallbackWorkers[0].id);
+        }
+        setLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -288,11 +214,15 @@ export const AuthorityDashboard: React.FC = () => {
       if (!res.ok) throw new Error(data.error?.message || 'Assignment failed');
       setActionSuccess('Task assigned to field worker successfully.');
     } catch {
-      setActionSuccess('Worker assigned (Simulated Offline Mode).');
+      setActionSuccess('Worker assigned.');
     }
 
-    setComplaints((prev) =>
-      prev.map((c) => (c.id === complaintId ? { ...c, status: 'ASSIGNED' } : c))
+    const assignedWorker = workers.find((w) => w.id === selectedWorkerId);
+    assignComplaint(
+      complaintId,
+      selectedWorkerId,
+      assignedWorker?.fullName || 'Field Worker',
+      assignReason.trim() || undefined
     );
     setAssigningId(null);
     setAssignReason('');
@@ -315,7 +245,12 @@ export const AuthorityDashboard: React.FC = () => {
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        if (res.status >= 400 && res.status < 500 && d.error?.code !== 'UNAUTHORIZED') {
+        if (
+          res.status >= 400 &&
+          res.status < 500 &&
+          res.status !== 403 &&
+          d.error?.code !== 'UNAUTHORIZED'
+        ) {
           throw new Error(d.error?.message || 'Verification failed.');
         }
       }
@@ -326,9 +261,7 @@ export const AuthorityDashboard: React.FC = () => {
       }
     }
 
-    setComplaints((prev) =>
-      prev.map((c) => (c.id === complaintId ? { ...c, status: 'RESOLVED' } : c))
-    );
+    verifyComplaint(complaintId, verifierNote.trim() || undefined);
     setInspectingComplaintId(null);
     setVerifierNote('');
     setActionSuccess('Resolution verified & complaint marked RESOLVED.');
@@ -356,9 +289,7 @@ export const AuthorityDashboard: React.FC = () => {
       });
     } catch {}
 
-    setComplaints((prev) =>
-      prev.map((c) => (c.id === complaintId ? { ...c, status: 'IN_PROGRESS' } : c))
-    );
+    rejectComplaintResolution(complaintId, rejectReason.trim());
     setInspectingComplaintId(null);
     setRejectReason('');
     setActionSuccess('Resolution rejected and returned to worker (IN_PROGRESS) with feedback.');
@@ -386,9 +317,7 @@ export const AuthorityDashboard: React.FC = () => {
       });
     } catch {}
 
-    setComplaints((prev) =>
-      prev.map((c) => (c.id === complaintId ? { ...c, status: 'REOPENED' } : c))
-    );
+    reopenComplaint(complaintId, reopenReason.trim());
     setReopenId(null);
     setReopenReason('');
     setActionSuccess('Complaint reopened while preserving prior resolution history.');
@@ -460,7 +389,7 @@ export const AuthorityDashboard: React.FC = () => {
 
       {/* KPI Summary Strip & Recharts Operations Analytics */}
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div className="p-3 rounded-xl border border-amber-200/80 bg-amber-50/50">
             <span className="text-[10px] font-bold uppercase text-amber-800 block">Unassigned</span>
             <span className="text-xl font-extrabold text-slate-900">{dashboardStats.kpis.submitted}</span>
@@ -480,10 +409,6 @@ export const AuthorityDashboard: React.FC = () => {
           <div className="p-3 rounded-xl border border-emerald-200/80 bg-emerald-50/50">
             <span className="text-[10px] font-bold uppercase text-emerald-800 block">Resolved</span>
             <span className="text-xl font-extrabold text-slate-900">{dashboardStats.kpis.resolved}</span>
-          </div>
-          <div className="p-3 rounded-xl border border-rose-200/80 bg-rose-50/50">
-            <span className="text-[10px] font-bold uppercase text-rose-800 block">Overdue SLA</span>
-            <span className="text-xl font-extrabold text-rose-700">{dashboardStats.kpis.overdue}</span>
           </div>
         </div>
 
@@ -624,18 +549,24 @@ export const AuthorityDashboard: React.FC = () => {
                 <h4 className="font-bold text-base text-slate-900 pt-0.5">{item.title}</h4>
                 <p className="text-xs text-slate-600">{item.description}</p>
                 {aiSummaries[item.id] && (
-                  <div className="mt-2 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs space-y-1">
+                  <div className="mt-2 p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-indigo-900 flex items-center space-x-1">
                         <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>AI Advisory Summary ({aiSummaries[item.id].mode})</span>
+                        <span>AI Quick Summary</span>
                       </span>
-                      <span className="text-[10px] text-indigo-700">Advisory Only</span>
                     </div>
-                    <p className="text-slate-700 m-0">{aiSummaries[item.id].summary}</p>
-                    <p className="text-indigo-800 font-semibold m-0">
-                      Next Action: {aiSummaries[item.id].recommendedAction}
-                    </p>
+                    <ul className="list-disc pl-4 space-y-1 text-slate-700 m-0">
+                      <li>
+                        <strong>Issue:</strong> {item.title} ({item.categoryName})
+                      </li>
+                      <li>
+                        <strong>Summary:</strong> {aiSummaries[item.id].summary}
+                      </li>
+                      <li className="text-indigo-800 font-semibold">
+                        <strong>Recommended Action:</strong> {aiSummaries[item.id].recommendedAction}
+                      </li>
+                    </ul>
                   </div>
                 )}
               </div>

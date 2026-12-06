@@ -11,7 +11,7 @@ export const createComplaintSchema = z.object({
   media: z
     .array(
       z.object({
-        secureUrl: z.string().url('Invalid image URL'),
+        secureUrl: z.string().min(1, 'Image URL or data URI is required'),
         publicId: z.string().min(1),
         format: z.string().optional(),
         bytes: z.number().optional(),

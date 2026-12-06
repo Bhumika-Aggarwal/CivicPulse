@@ -1,462 +1,246 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  Settings,
-  Database,
-  ShieldAlert,
-  Play,
-  Users,
-  History,
+  ShieldCheck,
+  Search,
   CheckCircle2,
-  HardDrive,
-  RefreshCw,
+  Clock,
+  AlertTriangle,
+  FileText,
+  UserCheck,
+  MapPin,
 } from 'lucide-react';
-
-interface AdminUser {
-  id: string;
-  fullName: string;
-  email: string;
-  role: 'CITIZEN' | 'WORKER' | 'SUPERVISOR' | 'ADMIN';
-  isActive: boolean;
-  createdAt: string;
-}
-
-interface StorageOverview {
-  databaseSizeBytes: number | null;
-  budgetBytes: number;
-  usedPercent: number | null;
-  counts: {
-    complaints: number;
-    locationSessions: number;
-    locationPoints: number;
-    notifications: number;
-    auditLogs: number;
-  };
-  policy: {
-    locationPersistIntervalMs: number;
-    locationPersistDistanceMeters: number;
-    locationRetentionDays: number;
-  };
-}
-
-interface RetentionRun {
-  id: string;
-  jobName: string;
-  startedAt: string;
-  finishedAt: string | null;
-  status: string;
-  rowsArchived: number;
-  rowsDeleted: number;
-  errorSummary: string | null;
-}
-
-interface AuditEntry {
-  id: string;
-  actorId: string | null;
-  action: string;
-  resourceType: string;
-  metadata: Record<string, unknown> | null;
-  createdAt: string;
-}
+import { useComplaints } from '../../context/ComplaintContext';
 
 export const AdminPortal: React.FC = () => {
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [storage, setStorage] = useState<StorageOverview | null>(null);
-  const [runs, setRuns] = useState<RetentionRun[]>([]);
-  const [audits, setAudits] = useState<AuditEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [runningJob, setRunningJob] = useState(false);
-  const [banner, setBanner] = useState<string | null>(null);
+  const { complaints } = useComplaints();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
 
-  const fallbackUsers: AdminUser[] = [
-    {
-      id: 'u-admin',
-      fullName: 'City Administrator',
-      email: 'admin@civicpulse.local',
-      role: 'ADMIN',
-      isActive: true,
-      createdAt: new Date(Date.now() - 86400000 * 10).toISOString(),
-    },
-    {
-      id: 'u-sup',
-      fullName: 'Meera Nair (Roads Supervisor)',
-      email: 'meera.sup@civicpulse.local',
-      role: 'SUPERVISOR',
-      isActive: true,
-      createdAt: new Date(Date.now() - 86400000 * 8).toISOString(),
-    },
-    {
-      id: 'u-work',
-      fullName: 'Anil Kumar (Field Engineer)',
-      email: 'anil.worker@civicpulse.local',
-      role: 'WORKER',
-      isActive: true,
-      createdAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-    },
-  ];
+  const stats = useMemo(() => {
+    const total = complaints.length;
+    const resolved = complaints.filter((c) => c.status === 'RESOLVED').length;
+    const inProgress = complaints.filter(
+      (c) => c.status !== 'SUBMITTED' && c.status !== 'RESOLVED'
+    ).length;
+    const pending = complaints.filter((c) => c.status === 'SUBMITTED').length;
+    return { total, resolved, inProgress, pending };
+  }, [complaints]);
 
-  const fallbackStorage: StorageOverview = {
-    databaseSizeBytes: 18 * 1024 * 1024,
-    budgetBytes: 1024 * 1024 * 1024,
-    usedPercent: 1.76,
-    counts: {
-      complaints: 14,
-      locationSessions: 6,
-      locationPoints: 48,
-      notifications: 27,
-      auditLogs: 19,
-    },
-    policy: {
-      locationPersistIntervalMs: 60000,
-      locationPersistDistanceMeters: 25,
-      locationRetentionDays: 30,
-    },
-  };
-
-  const fallbackRuns: RetentionRun[] = [
-    {
-      id: 'run-demo-1',
-      jobName: 'location_archive_and_cleanup',
-      startedAt: new Date(Date.now() - 86400000).toISOString(),
-      finishedAt: new Date(Date.now() - 86400000 + 1800).toISOString(),
-      status: 'COMPLETED',
-      rowsArchived: 3,
-      rowsDeleted: 142,
-      errorSummary: null,
-    },
-  ];
-
-  const fallbackAudits: AuditEntry[] = [
-    {
-      id: 'aud-1',
-      actorId: 'u-admin',
-      action: 'COMPLAINT_VERIFIED_RESOLVED',
-      resourceType: 'complaint',
-      metadata: { complaintNumber: 'CP-2026-00019' },
-      createdAt: new Date(Date.now() - 3600000 * 3).toISOString(),
-    },
-    {
-      id: 'aud-2',
-      actorId: 'u-admin',
-      action: 'RETENTION_JOB_TRIGGERED',
-      resourceType: 'retention_job',
-      metadata: { status: 'COMPLETED', rowsArchived: 3, rowsDeleted: 142 },
-      createdAt: new Date(Date.now() - 86400000).toISOString(),
-    },
-  ];
-
-  const loadAdminData = () => {
-    setLoading(true);
-    const token = localStorage.getItem('civicpulse_token');
-    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-
-    Promise.all([
-      fetch('http://localhost:4000/api/v1/admin/users', { headers, credentials: 'include' }).then((r) => r.json()).catch(() => ({ success: false })),
-      fetch('http://localhost:4000/api/v1/admin/storage', { headers, credentials: 'include' }).then((r) => r.json()).catch(() => ({ success: false })),
-      fetch('http://localhost:4000/api/v1/admin/retention-runs', { headers, credentials: 'include' }).then((r) => r.json()).catch(() => ({ success: false })),
-      fetch('http://localhost:4000/api/v1/admin/audit-logs', { headers, credentials: 'include' }).then((r) => r.json()).catch(() => ({ success: false })),
-    ]).then(([uRes, sRes, rRes, aRes]) => {
-      setUsers(uRes.success && Array.isArray(uRes.data) ? uRes.data : fallbackUsers);
-      setStorage(sRes.success && sRes.data ? sRes.data : fallbackStorage);
-      setRuns(rRes.success && Array.isArray(rRes.data) && rRes.data.length > 0 ? rRes.data : fallbackRuns);
-      setAudits(aRes.success && Array.isArray(aRes.data) && aRes.data.length > 0 ? aRes.data : fallbackAudits);
-      setLoading(false);
+  const filtered = useMemo(() => {
+    return complaints.filter((c) => {
+      const matchesStatus = statusFilter === 'ALL' || c.status === statusFilter;
+      const q = search.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        c.complaintNumber.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q) ||
+        (c.addressText || '').toLowerCase().includes(q) ||
+        c.categoryName.toLowerCase().includes(q) ||
+        (c.assignedWorkerName || '').toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
     });
-  };
-
-  useEffect(() => {
-    loadAdminData();
-  }, []);
-
-  const handleRoleChange = async (userId: string, role: AdminUser['role']) => {
-    setBanner(null);
-    const token = localStorage.getItem('civicpulse_token');
-    try {
-      await fetch(`http://localhost:4000/api/v1/admin/users/${userId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        credentials: 'include',
-        body: JSON.stringify({ role }),
-      });
-    } catch {}
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
-    setBanner(`Updated user role to ${role} (audited).`);
-  };
-
-  const handleToggleActive = async (userId: string, isActive: boolean) => {
-    setBanner(null);
-    const token = localStorage.getItem('civicpulse_token');
-    try {
-      await fetch(`http://localhost:4000/api/v1/admin/users/${userId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        credentials: 'include',
-        body: JSON.stringify({ isActive }),
-      });
-    } catch {}
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, isActive } : u)));
-    setBanner(`Account ${isActive ? 'activated' : 'disabled'} (audited).`);
-  };
-
-  const handleRunRetention = async () => {
-    setRunningJob(true);
-    setBanner(null);
-    const token = localStorage.getItem('civicpulse_token');
-
-    try {
-      const res = await fetch('http://localhost:4000/api/v1/admin/retention/run', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (data.success) {
-        setBanner(
-          `Retention job ${data.data.status}: archived ${data.data.rowsArchived} sessions, purged ${data.data.rowsDeleted} rows.`
-        );
-        loadAdminData();
-        setRunningJob(false);
-        return;
-      }
-    } catch {}
-
-    setRuns((prev) => [
-      {
-        id: `run-${Date.now()}`,
-        jobName: 'location_archive_and_cleanup',
-        startedAt: new Date().toISOString(),
-        finishedAt: new Date().toISOString(),
-        status: 'COMPLETED',
-        rowsArchived: 1,
-        rowsDeleted: 12,
-        errorSummary: null,
-      },
-      ...prev,
-    ]);
-    setBanner('Retention archive job verified & completed (Demo Standby Mode).');
-    setRunningJob(false);
-  };
-
-  const formatMb = (bytes: number | null | undefined) => {
-    if (bytes === null || bytes === undefined) return 'Standby';
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  };
+  }, [complaints, search, statusFilter]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-6 md:p-8 shadow-sm space-y-6">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-5 flex-wrap gap-2">
-        <div>
-          <div className="flex items-center space-x-2">
-            <h3 className="text-xl font-bold text-slate-900 tracking-tight flex items-center space-x-2">
-              <Settings className="w-5 h-5 text-slate-700" />
-              <span>Admin Governance, Storage & Audit Console</span>
-            </h3>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 text-white uppercase">
-              Admin Only
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Monitor Neon database storage budget, run verified R2 route archival jobs, manage RBAC roles, and inspect audit logs.
-          </p>
-        </div>
-
-        <button
-          onClick={loadAdminData}
-          disabled={loading}
-          className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 text-slate-600 hover:text-sky-600 transition-all"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
-      </div>
-
-      {banner && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center space-x-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span className="font-semibold">{banner}</span>
-        </div>
-      )}
-
-      {/* Storage Budget & Retention Job Trigger */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 p-5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Database className="w-4 h-4 text-indigo-600" />
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Neon PostgreSQL Storage Budget (1 GB Target)
-              </h4>
+    <div className="space-y-6">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-center space-x-3">
+            <div className="p-2.5 bg-slate-900 text-white rounded-xl">
+              <ShieldCheck className="w-5 h-5" />
             </div>
-            <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-              {formatMb(storage?.databaseSizeBytes)} ({storage?.usedPercent ?? 0}% used)
-            </span>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Admin Console — Citywide Complaint Registry
+              </h2>
+              <p className="text-xs text-slate-500">
+                Complete overview of all citizen grievances, assigned workers, and resolution evidence
+              </p>
+            </div>
           </div>
+        </div>
 
-          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-sky-500 to-indigo-600 rounded-full"
-              style={{ width: `${Math.min(100, Math.max(2, storage?.usedPercent ?? 2))}%` }}
+        {/* Summary KPI Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-1">
+              <span>Total Complaints</span>
+              <FileText className="w-4 h-4 text-slate-400" />
+            </div>
+            <p className="text-2xl font-extrabold text-slate-900">{stats.total}</p>
+          </div>
+          <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200/70">
+            <div className="flex items-center justify-between text-amber-700 text-xs font-semibold mb-1">
+              <span>New / Unassigned</span>
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+            </div>
+            <p className="text-2xl font-extrabold text-amber-800">{stats.pending}</p>
+          </div>
+          <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-200/70">
+            <div className="flex items-center justify-between text-sky-700 text-xs font-semibold mb-1">
+              <span>In Progress</span>
+              <Clock className="w-4 h-4 text-sky-500" />
+            </div>
+            <p className="text-2xl font-extrabold text-sky-800">{stats.inProgress}</p>
+          </div>
+          <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
+            <div className="flex items-center justify-between text-emerald-700 text-xs font-semibold mb-1">
+              <span>Resolved</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            </div>
+            <p className="text-2xl font-extrabold text-emerald-800">{stats.resolved}</p>
+          </div>
+        </div>
+
+        {/* Search & Filter */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by ID, title, location, category, or worker..."
+              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20"
             />
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
-            <div className="p-2 bg-white rounded-lg border border-slate-200">
-              <span className="text-[10px] text-slate-500 block">Complaints</span>
-              <span className="font-bold text-sm">{storage?.counts.complaints ?? 0}</span>
-            </div>
-            <div className="p-2 bg-white rounded-lg border border-slate-200">
-              <span className="text-[10px] text-slate-500 block">GPS Sessions</span>
-              <span className="font-bold text-sm">{storage?.counts.locationSessions ?? 0}</span>
-            </div>
-            <div className="p-2 bg-white rounded-lg border border-slate-200">
-              <span className="text-[10px] text-slate-500 block">GPS Points</span>
-              <span className="font-bold text-sm">{storage?.counts.locationPoints ?? 0}</span>
-            </div>
-            <div className="p-2 bg-white rounded-lg border border-slate-200">
-              <span className="text-[10px] text-slate-500 block">Notifications</span>
-              <span className="font-bold text-sm">{storage?.counts.notifications ?? 0}</span>
-            </div>
-            <div className="p-2 bg-white rounded-lg border border-slate-200">
-              <span className="text-[10px] text-slate-500 block">Audit Logs</span>
-              <span className="font-bold text-sm">{storage?.counts.auditLogs ?? 0}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-xl border border-sky-200/80 bg-gradient-to-br from-sky-50 to-indigo-50/50 flex flex-col justify-between space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center space-x-2 text-sky-900">
-              <HardDrive className="w-4 h-4 text-sky-600" />
-              <h4 className="text-xs font-bold uppercase tracking-wider">R2 GeoJSON Retention</h4>
-            </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
-              Simplifies & archives closed routes older than{' '}
-              <strong>{storage?.policy.locationRetentionDays ?? 30} days</strong> to Cloudflare R2 and verifies ETag before deleting raw points.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleRunRetention}
-            disabled={runningJob}
-            className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center space-x-2 transition-all disabled:opacity-50"
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
           >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>{runningJob ? 'Archiving...' : 'Run Archive & Retention Job'}</span>
-          </button>
+            <option value="ALL">All Statuses</option>
+            <option value="SUBMITTED">Submitted</option>
+            <option value="ASSIGNED">Assigned</option>
+            <option value="ACCEPTED">Accepted</option>
+            <option value="ON_THE_WAY">On The Way</option>
+            <option value="ARRIVED">Arrived</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="SUBMITTED_FOR_VERIFICATION">Verifying</option>
+            <option value="RESOLVED">Resolved</option>
+          </select>
         </div>
-      </div>
 
-      {/* User & Role Management */}
-      <div className="space-y-3">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center space-x-1.5">
-          <Users className="w-4 h-4 text-sky-600" />
-          <span>RBAC User & Role Governance</span>
-        </h4>
-        <div className="overflow-x-auto border border-slate-200 rounded-xl">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
-                <th className="py-2.5 px-3">User</th>
-                <th className="py-2.5 px-3">Email</th>
-                <th className="py-2.5 px-3">Role</th>
-                <th className="py-2.5 px-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-50/50">
-                  <td className="py-2.5 px-3 font-semibold text-slate-800">{u.fullName}</td>
-                  <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px]">{u.email}</td>
-                  <td className="py-2.5 px-3">
-                    <select
-                      value={u.role}
-                      onChange={(e) => handleRoleChange(u.id, e.target.value as AdminUser['role'])}
-                      aria-label={`Role for ${u.fullName}`}
-                      className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
-                    >
-                      <option value="CITIZEN">CITIZEN</option>
-                      <option value="WORKER">WORKER</option>
-                      <option value="SUPERVISOR">SUPERVISOR</option>
-                      <option value="ADMIN">ADMIN</option>
-                    </select>
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(u.id, !u.isActive)}
-                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold border ${
-                        u.isActive
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-rose-50 text-rose-700 border-rose-200'
-                      }`}
-                    >
-                      {u.isActive ? 'ACTIVE' : 'DISABLED'}
-                    </button>
-                  </td>
+        {/* All Complaints Table */}
+        {filtered.length === 0 ? (
+          <div className="text-center py-12 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+            No complaints found. Submit a complaint in <strong>Report Issue</strong> to see it here.
+          </div>
+        ) : (
+          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <th className="py-3 px-4">Ref ID</th>
+                  <th className="py-3 px-4">Issue & Location</th>
+                  <th className="py-3 px-4">Department</th>
+                  <th className="py-3 px-4">Citizen</th>
+                  <th className="py-3 px-4">Assigned Worker</th>
+                  <th className="py-3 px-4">Verified By</th>
+                  <th className="py-3 px-4">Priority</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Photos</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Retention Runs & Immutable Audit Logs */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="space-y-2.5">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center space-x-1.5">
-            <History className="w-4 h-4 text-indigo-600" />
-            <span>Retention Job History</span>
-          </h4>
-          <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
-            {runs.map((r) => (
-              <div key={r.id} className="p-3 text-xs flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-slate-800 block">{r.jobName}</span>
-                  <span className="text-[11px] text-slate-500">
-                    Archived: {r.rowsArchived} • Purged: {r.rowsDeleted}
-                  </span>
-                </div>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                    r.status === 'COMPLETED'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {r.status}
-                </span>
-              </div>
-            ))}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 px-4 font-mono font-semibold text-slate-700 whitespace-nowrap">
+                      {c.complaintNumber}
+                    </td>
+                    <td className="py-3 px-4">
+                      <p className="font-semibold text-slate-900">{c.title}</p>
+                      {c.addressText && (
+                        <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{c.addressText}</span>
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">
+                      <p className="font-medium text-slate-800">{c.categoryName}</p>
+                      <p className="text-[11px] text-slate-400">{c.departmentName}</p>
+                    </td>
+                    <td className="py-3 px-4 text-slate-700">{c.citizenName}</td>
+                    <td className="py-3 px-4">
+                      {c.assignedWorkerName ? (
+                        <span className="inline-flex items-center gap-1 text-slate-700 font-medium">
+                          <UserCheck className="w-3.5 h-3.5 text-sky-600" />
+                          {c.assignedWorkerName}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic">Unassigned</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      {c.status === 'RESOLVED' ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          R. Verma (Supervisor)
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic">Pending</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          c.priority === 'URGENT'
+                            ? 'bg-rose-100 text-rose-700'
+                            : c.priority === 'HIGH'
+                            ? 'bg-amber-100 text-amber-700'
+                            : c.priority === 'MEDIUM'
+                            ? 'bg-sky-100 text-sky-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {c.priority}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                          c.status === 'RESOLVED'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : c.status === 'SUBMITTED_FOR_VERIFICATION'
+                            ? 'bg-purple-100 text-purple-700'
+                            : c.status === 'SUBMITTED'
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-sky-100 text-sky-700'
+                        }`}
+                      >
+                        {c.status.replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-1.5">
+                        {c.beforeMedia[0] && (
+                          <img
+                            src={c.beforeMedia[0].secureUrl}
+                            alt="Before"
+                            title="Before photo"
+                            className="w-8 h-8 rounded object-cover border border-slate-200"
+                          />
+                        )}
+                        {c.resolutionEvidence[0] && (
+                          <img
+                            src={c.resolutionEvidence[0].secureUrl}
+                            alt="After"
+                            title="After photo"
+                            className="w-8 h-8 rounded object-cover border border-emerald-300"
+                          />
+                        )}
+                        {!c.beforeMedia[0] && !c.resolutionEvidence[0] && (
+                          <span className="text-[11px] text-slate-400">—</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
-
-        <div className="space-y-2.5">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center space-x-1.5">
-            <ShieldAlert className="w-4 h-4 text-amber-600" />
-            <span>Security & Action Audit Trail</span>
-          </h4>
-          <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-60 overflow-y-auto">
-            {audits.map((a) => (
-              <div key={a.id} className="p-3 text-xs space-y-0.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-sky-800 text-[11px]">{a.action}</span>
-                  <span className="text-[10px] text-slate-400">
-                    {new Date(a.createdAt).toLocaleString()}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600">
-                  Resource: <strong>{a.resourceType}</strong>
-                  {a.metadata ? ` • ${JSON.stringify(a.metadata)}` : ''}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

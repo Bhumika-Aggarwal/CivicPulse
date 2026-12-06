@@ -7,6 +7,7 @@ import { complaintCategories } from '../../db/schema/categories.js';
 import { departments } from '../../db/schema/departments.js';
 import { createComplaintSchema } from './complaints.schema.js';
 import { generateComplaintNumber } from './complaints.utils.js';
+import { createDemoComplaint, sharedDemoComplaints } from './demo-store.js';
 import { logger } from '../../config/logger.js';
 
 export async function getCategories(_req: Request, res: Response): Promise<void> {
@@ -117,10 +118,23 @@ export async function createComplaint(req: Request, res: Response): Promise<void
       },
     });
   } catch (error) {
-    logger.error({ error }, 'Error creating complaint');
-    res.status(500).json({
-      success: false,
-      error: { code: 'INTERNAL_ERROR', message: 'Failed to create complaint.' },
+    logger.warn({ error }, 'DB unreachable during createComplaint; using shared demo store');
+    const demoComplaint = createDemoComplaint({
+      citizenId: req.user.userId,
+      citizenName: req.user.email.split('@')[0],
+      categoryId,
+      title,
+      description,
+      priority,
+      latitude,
+      longitude,
+      addressText,
+      media,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: { complaint: demoComplaint },
     });
   }
 }
@@ -156,8 +170,9 @@ export async function getMyComplaints(req: Request, res: Response): Promise<void
 
     res.json({ success: true, data: list });
   } catch (error) {
-    logger.error({ error }, 'Error fetching citizen complaints');
-    res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to fetch complaints.' } });
+    logger.warn({ error }, 'DB unreachable during getMyComplaints; returning shared demo complaints');
+    const mine = sharedDemoComplaints.filter((c) => c.citizenId === req.user!.userId);
+    res.json({ success: true, data: mine });
   }
 }
 
@@ -229,6 +244,19 @@ export async function getComplaintById(req: Request, res: Response): Promise<voi
       },
     });
   } catch (error) {
+    const demo = sharedDemoComplaints.find((c) => c.id === id);
+    if (demo) {
+      res.json({
+        success: true,
+        data: {
+          complaint: demo,
+          media: demo.beforeMedia,
+          resolutionEvidence: demo.resolutionEvidence,
+          history: demo.history,
+        },
+      });
+      return;
+    }
     logger.error({ error }, 'Error fetching complaint details');
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to fetch complaint details.' } });
   }

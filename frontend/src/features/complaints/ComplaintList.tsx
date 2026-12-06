@@ -1,174 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Clock,
   MapPin,
-  AlertCircle,
-  RefreshCw,
   ChevronRight,
   FileText,
   X,
   CheckCircle2,
   Camera,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-
-interface ComplaintItem {
-  id: string;
-  complaintNumber: string;
-  title: string;
-  description: string;
-  status: string;
-  priority: string;
-  latitude: number;
-  longitude: number;
-  addressText: string | null;
-  createdAt: string;
-  categoryName: string;
-  departmentName: string;
-}
-
-interface ComplaintDetailData {
-  complaint: ComplaintItem;
-  media: Array<{ id: string; secureUrl: string }>;
-  resolutionEvidence: Array<{ id: string; secureUrl: string; note: string; submittedAt: string }>;
-  history: Array<{ id: string; fromStatus: string | null; toStatus: string; note: string | null; createdAt: string }>;
-}
+import { useComplaints, UnifiedComplaint } from '../../context/ComplaintContext';
 
 export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit: () => void }> = ({
-  refreshTrigger,
   onSwitchToSubmit,
 }) => {
-  const { user } = useAuth();
-  const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error] = useState<string | null>(null);
-  const [selectedDetail, setSelectedDetail] = useState<ComplaintDetailData | null>(null);
-
-  const sampleComplaints: ComplaintItem[] = [
-    {
-      id: 'demo-1',
-      complaintNumber: 'CP-2026-00042',
-      title: 'Pothole cave-in near central bus interchange',
-      description: 'Multiple vehicles damaged due to a sudden asphalt depression after yesterday rainfall. Pedestrian risk high.',
-      status: 'IN_PROGRESS',
-      priority: 'HIGH',
-      latitude: 12.9752,
-      longitude: 77.6083,
-      addressText: 'MG Road Junction, opposite Metro Exit B',
-      createdAt: new Date().toISOString(),
-      categoryName: 'Pothole & Broken Asphalt',
-      departmentName: 'Roads & Infrastructure',
-    },
-    {
-      id: 'demo-2',
-      complaintNumber: 'CP-2026-00019',
-      title: 'Overflowing commercial waste bin in market corridor',
-      description: 'Public health hazard due to uncollected bio-waste. Attracting stray animals.',
-      status: 'RESOLVED',
-      priority: 'MEDIUM',
-      latitude: 12.9784,
-      longitude: 77.6408,
-      addressText: '100ft Road, 4th Cross Corner',
-      createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-      categoryName: 'Garbage Dump Overflow',
-      departmentName: 'Public Health & Sanitation',
-    },
-  ];
-
-  const fetchComplaints = () => {
-    setLoading(true);
-    const token = localStorage.getItem('civicpulse_token');
-
-    fetch('http://localhost:4000/api/v1/complaints/mine', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: 'include',
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to load your complaints');
-        return res.json();
-      })
-      .then((data) => {
-        if (data.success && data.data.length > 0) {
-          setComplaints(data.data);
-        } else {
-          setComplaints(sampleComplaints);
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        setComplaints(sampleComplaints);
-        setLoading(false);
-      });
-  };
-
-  useEffect(() => {
-    fetchComplaints();
-  }, [refreshTrigger, user]);
-
-  const openComplaintDetail = async (item: ComplaintItem) => {
-    if (item.id.startsWith('demo-')) {
-      setSelectedDetail({
-        complaint: item,
-        media: [
-          {
-            id: 'dm-1',
-            secureUrl: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600',
-          },
-        ],
-        resolutionEvidence:
-          item.status === 'RESOLVED'
-            ? [
-                {
-                  id: 'de-1',
-                  secureUrl: 'https://images.unsplash.com/photo-1584467541268-b040f83be3fd?w=600',
-                  note: 'Cleared overflow bin, sanitized pavement, and scheduled extra pickup.',
-                  submittedAt: new Date().toISOString(),
-                },
-              ]
-            : [],
-        history: [
-          ...(item.status === 'RESOLVED'
-            ? [
-                {
-                  id: 'h3',
-                  fromStatus: 'SUBMITTED_FOR_VERIFICATION',
-                  toStatus: 'RESOLVED',
-                  note: 'Verified & closed by sanitation supervisor.',
-                  createdAt: new Date().toISOString(),
-                },
-              ]
-            : []),
-          {
-            id: 'h2',
-            fromStatus: 'SUBMITTED',
-            toStatus: 'ASSIGNED',
-            note: 'Assigned to municipal field crew.',
-            createdAt: new Date(Date.now() - 3600000 * 6).toISOString(),
-          },
-          {
-            id: 'h1',
-            fromStatus: null,
-            toStatus: 'SUBMITTED',
-            note: 'Complaint registered via citizen portal.',
-            createdAt: item.createdAt,
-          },
-        ],
-      });
-      return;
-    }
-
-    const token = localStorage.getItem('civicpulse_token');
-    try {
-      const res = await fetch(`http://localhost:4000/api/v1/complaints/${item.id}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (data.success) {
-        setSelectedDetail(data.data);
-      }
-    } catch {}
-  };
+  const { complaints } = useComplaints();
+  const [selectedDetail, setSelectedDetail] = useState<UnifiedComplaint | null>(null);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -179,9 +25,10 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
           </span>
         );
       case 'ASSIGNED':
+      case 'ACCEPTED':
         return (
           <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-            👷 ASSIGNED
+            👷 {status}
           </span>
         );
       case 'IN_PROGRESS':
@@ -189,7 +36,7 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
       case 'ARRIVED':
         return (
           <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-            ⚡ IN PROGRESS
+            ⚡ {status.replace(/_/g, ' ')}
           </span>
         );
       case 'SUBMITTED_FOR_VERIFICATION':
@@ -230,29 +77,15 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
         <div>
           <h3 className="text-xl font-bold text-slate-900 tracking-tight">My Filed Complaints</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Click any complaint to inspect its timestamped timeline and verified resolution evidence.
+            Click any complaint to inspect its live timestamped timeline and verified resolution evidence.
           </p>
         </div>
-        <button
-          onClick={fetchComplaints}
-          disabled={loading}
-          className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 text-slate-600 hover:text-sky-600 hover:border-sky-200 hover:bg-sky-50 transition-all disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-sky-600' : ''}`} />
-          <span>Refresh</span>
-        </button>
+        <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">
+          {complaints.length} Total
+        </span>
       </div>
 
-      {error && (
-        <div className="p-4 bg-red-50 text-red-700 text-sm rounded-xl flex items-center space-x-3">
-          <AlertCircle className="w-5 h-5 shrink-0 text-red-500" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="py-12 text-center text-slate-400 text-sm">Loading complaints...</div>
-      ) : complaints.length === 0 ? (
+      {complaints.length === 0 ? (
         <div className="py-16 text-center border-2 border-dashed border-slate-200 rounded-2xl p-6 bg-slate-50/50 space-y-3">
           <div className="w-12 h-12 bg-sky-100 text-sky-600 rounded-full flex items-center justify-center mx-auto">
             <FileText className="w-6 h-6" />
@@ -260,7 +93,7 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
           <div>
             <p className="font-semibold text-slate-800 text-base">No complaints reported yet</p>
             <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-              Have you noticed a pothole, garbage overflow, or streetlight blackout? Report it to notify the city council immediately.
+              Submit a complaint in the Report Issue tab — it will immediately appear here, in Supervisor Dispatch, and on the Live Map.
             </p>
           </div>
           <button
@@ -276,7 +109,7 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
             <button
               key={item.id}
               type="button"
-              onClick={() => openComplaintDetail(item)}
+              onClick={() => setSelectedDetail(item)}
               className="w-full text-left p-5 border border-slate-200 rounded-xl hover:border-sky-300 hover:shadow-md transition-all bg-gradient-to-br from-white to-slate-50/50 space-y-3"
             >
               <div className="flex items-start justify-between">
@@ -319,10 +152,10 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
                 <span className="font-mono text-xs font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">
-                  {selectedDetail.complaint.complaintNumber}
+                  {selectedDetail.complaintNumber}
                 </span>
-                <h4 className="text-lg font-bold text-slate-900 mt-1">{selectedDetail.complaint.title}</h4>
-                <p className="text-xs text-slate-500">{selectedDetail.complaint.departmentName}</p>
+                <h4 className="text-lg font-bold text-slate-900 mt-1">{selectedDetail.title}</h4>
+                <p className="text-xs text-slate-500">{selectedDetail.departmentName}</p>
               </div>
               <button
                 onClick={() => setSelectedDetail(null)}
@@ -332,12 +165,24 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
               </button>
             </div>
 
-            {/* Citizen-Facing Resolution Evidence */}
+            {selectedDetail.beforeMedia.length > 0 && (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
+                  Initial Citizen Photo
+                </span>
+                <img
+                  src={selectedDetail.beforeMedia[0].secureUrl}
+                  alt="Citizen report"
+                  className="h-44 w-full object-cover rounded-xl border border-slate-200"
+                />
+              </div>
+            )}
+
             {selectedDetail.resolutionEvidence.length > 0 && (
               <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
                 <div className="flex items-center space-x-2 text-emerald-900 font-bold text-xs uppercase tracking-wider">
                   <Camera className="w-4 h-4 text-emerald-600" />
-                  <span>Verified Resolution Evidence</span>
+                  <span>After-Work Resolution Evidence</span>
                 </div>
                 <img
                   src={selectedDetail.resolutionEvidence[0].secureUrl}
@@ -348,7 +193,6 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
               </div>
             )}
 
-            {/* Status Timeline */}
             <div className="space-y-3">
               <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Timestamped Status Timeline

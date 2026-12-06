@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   HardHat,
   CheckCircle2,
@@ -11,8 +11,11 @@ import {
   Square,
   Camera,
   FileCheck2,
+  Upload,
 } from 'lucide-react';
 import { useSocket } from '../../hooks/useSocket';
+import { useComplaints } from '../../context/ComplaintContext';
+import { readImageFileAsDataUrl } from '../../lib/imageUpload';
 
 interface WorkerTask {
   assignmentId: string;
@@ -40,8 +43,13 @@ interface LiveCoords {
 
 export const WorkerPortal: React.FC = () => {
   const { socket, connected } = useSocket();
-  const [tasks, setTasks] = useState<WorkerTask[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    complaints,
+    acceptWorkerTask,
+    updateWorkerStatus,
+    submitWorkerResolution,
+  } = useComplaints();
+  const [loading] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -60,49 +68,30 @@ export const WorkerPortal: React.FC = () => {
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [submittingResolution, setSubmittingResolution] = useState(false);
 
-  const fallbackTasks: WorkerTask[] = [
-    {
-      assignmentId: 'assign-1',
-      assignmentStatus: 'PENDING',
-      assignedAt: new Date().toISOString(),
-      complaintId: 'c-101',
-      complaintNumber: 'CP-2026-00042',
-      title: 'Deep pothole cave-in near central interchange',
-      description: 'Multiple vehicles damaged due to a sudden asphalt depression.',
-      complaintStatus: 'ASSIGNED',
-      priority: 'HIGH',
-      latitude: 12.9752,
-      longitude: 77.6083,
-      addressText: 'MG Road Junction, opposite Metro Exit B',
-      categoryName: 'Pothole & Broken Asphalt',
-      departmentName: 'Roads & Infrastructure',
-    },
-  ];
-
-  const loadTasks = () => {
-    setLoading(true);
-    const token = localStorage.getItem('civicpulse_token');
-    fetch('http://localhost:4000/api/v1/worker/tasks', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: 'include',
-    })
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.success && res.data.length > 0) {
-          setTasks(res.data);
-        } else {
-          setTasks(fallbackTasks);
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        setTasks(fallbackTasks);
-        setLoading(false);
-      });
-  };
+  const tasks: WorkerTask[] = useMemo(
+    () =>
+      complaints
+        .filter((c) => Boolean(c.assignedWorkerId))
+        .map((c) => ({
+          assignmentId: c.id,
+          assignmentStatus: c.assignmentStatus || 'PENDING',
+          assignedAt: c.createdAt,
+          complaintId: c.id,
+          complaintNumber: c.complaintNumber,
+          title: c.title,
+          description: c.description,
+          complaintStatus: c.status,
+          priority: c.priority,
+          latitude: c.latitude ?? 12.9752,
+          longitude: c.longitude ?? 77.6083,
+          addressText: c.addressText || '',
+          categoryName: c.categoryName || 'General',
+          departmentName: c.departmentName || 'Municipal',
+        })),
+    [complaints]
+  );
 
   useEffect(() => {
-    loadTasks();
     return () => {
       if (watchIdRef.current !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
@@ -254,13 +243,7 @@ export const WorkerPortal: React.FC = () => {
       });
     } catch {}
 
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.assignmentId === taskId
-          ? { ...t, assignmentStatus: 'ACCEPTED', complaintStatus: 'ACCEPTED' }
-          : t
-      )
-    );
+    acceptWorkerTask(taskId);
     setActionSuccess('Task Accepted. You may now start location sharing when heading to the site.');
   };
 
@@ -285,9 +268,7 @@ export const WorkerPortal: React.FC = () => {
       setNearTargetPrompt(null);
     }
 
-    setTasks((prev) =>
-      prev.map((t) => (t.assignmentId === taskId ? { ...t, complaintStatus: toStatus } : t))
-    );
+    updateWorkerStatus(taskId, toStatus);
     setActionSuccess(`Status progressed to ${toStatus.replace(/_/g, ' ')}`);
   };
 
@@ -324,7 +305,12 @@ export const WorkerPortal: React.FC = () => {
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        if (res.status >= 400 && res.status < 500 && errData.error?.code !== 'UNAUTHORIZED') {
+        if (
+          res.status >= 400 &&
+          res.status < 500 &&
+          res.status !== 403 &&
+          errData.error?.code !== 'UNAUTHORIZED'
+        ) {
           throw new Error(errData.error?.message || 'Submission validation failed.');
         }
       }
@@ -340,13 +326,7 @@ export const WorkerPortal: React.FC = () => {
       await stopLiveTracking(taskId);
     }
 
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.assignmentId === taskId
-          ? { ...t, complaintStatus: 'SUBMITTED_FOR_VERIFICATION', assignmentStatus: 'COMPLETED' }
-          : t
-      )
-    );
+    submitWorkerResolution(taskId, resolutionNote.trim(), evidenceUrl.trim());
     setResolvingTaskId(null);
     setResolutionNote('');
     setEvidenceUrl('');
@@ -630,14 +610,36 @@ export const WorkerPortal: React.FC = () => {
 
                               <div>
                                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                                  After-Work Photo URL (Cloudinary / Direct HTTPS)
+                                  After-Work Photo (Upload from Folder or Paste URL)
                                 </label>
+                                <div className="flex flex-wrap items-center gap-2 mb-2">
+                                  <label className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold cursor-pointer transition-colors">
+                                    <Upload className="w-3.5 h-3.5" />
+                                    <span>Choose Photo from Folder</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file) return;
+                                        try {
+                                          const dataUrl = await readImageFileAsDataUrl(file);
+                                          setEvidenceUrl(dataUrl);
+                                          setActionError(null);
+                                        } catch {
+                                          setActionError('Could not read selected image file.');
+                                        }
+                                      }}
+                                    />
+                                  </label>
+                                  <span className="text-[11px] text-slate-400">or paste URL below</span>
+                                </div>
                                 <input
-                                  type="url"
-                                  required
+                                  type="text"
                                   value={evidenceUrl}
                                   onChange={(e) => setEvidenceUrl(e.target.value)}
-                                  placeholder="https://res.cloudinary.com/..."
+                                  placeholder="https://res.cloudinary.com/... or uploaded from folder"
                                   className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono"
                                 />
                               </div>
