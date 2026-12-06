@@ -45,7 +45,7 @@ export function App() {
           if (!user) return false;
           if (c.citizenId) return c.citizenId === user.id;
           if (c.citizenEmail) return c.citizenEmail === user.email;
-          return false;
+          return c.citizenName === user.fullName;
         })
       : complaints;
   const canCitizen = role === 'CITIZEN';

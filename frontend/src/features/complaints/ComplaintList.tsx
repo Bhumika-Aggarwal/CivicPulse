@@ -21,7 +21,7 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
     if (!user) return false;
     if (c.citizenId) return c.citizenId === user.id;
     if (c.citizenEmail) return c.citizenEmail === user.email;
-    return false;
+    return c.citizenName === user.fullName;
   });
   const [selectedDetail, setSelectedDetail] = useState<UnifiedComplaint | null>(null);
 
