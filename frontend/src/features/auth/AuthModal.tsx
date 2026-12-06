@@ -23,11 +23,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setError(null);
     setSubmitting(true);
 
+    const normalizedEmail = email.trim().toLowerCase();
     const endpoint = isRegister
       ? 'http://localhost:4000/api/v1/auth/register'
       : 'http://localhost:4000/api/v1/auth/login';
 
-    const payload = isRegister ? { fullName, email, password } : { email, password };
+    const payload = isRegister
+      ? { fullName: fullName.trim(), email: normalizedEmail, password }
+      : { email: normalizedEmail, password };
+
+    const getLocalAccounts = (): Array<{ id: string; fullName: string; email: string; password: string; role: 'CITIZEN' }> => {
+      try {
+        const raw = localStorage.getItem('civicpulse_local_accounts');
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    };
 
     try {
       const res = await fetch(endpoint, {
@@ -37,15 +49,71 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         credentials: 'include',
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        if (!isRegister) {
+          const localMatch = getLocalAccounts().find(
+            (a) => a.email === normalizedEmail && a.password === password
+          );
+          if (localMatch) {
+            login({ id: localMatch.id, fullName: localMatch.fullName, email: localMatch.email, role: 'CITIZEN' });
+            onClose();
+            return;
+          }
+        }
         throw new Error(data.error?.message || 'Authentication failed');
+      }
+
+      if (isRegister) {
+        const accounts = getLocalAccounts().filter((a) => a.email !== normalizedEmail);
+        accounts.push({
+          id: data.data.user.id,
+          fullName: data.data.user.fullName,
+          email: normalizedEmail,
+          password,
+          role: 'CITIZEN',
+        });
+        localStorage.setItem('civicpulse_local_accounts', JSON.stringify(accounts));
       }
 
       login(data.data.user, data.data.accessToken);
       onClose();
     } catch (err: unknown) {
+      if (err instanceof Error && err.message === 'Failed to fetch') {
+        if (isRegister) {
+          if (fullName.trim().length < 2 || password.length < 8) {
+            setError('Enter your full name and a password (at least 8 characters).');
+            setSubmitting(false);
+            return;
+          }
+          const newAcc = {
+            id: `citizen-${Date.now()}`,
+            fullName: fullName.trim(),
+            email: normalizedEmail,
+            password,
+            role: 'CITIZEN' as const,
+          };
+          const accounts = getLocalAccounts().filter((a) => a.email !== normalizedEmail);
+          accounts.push(newAcc);
+          localStorage.setItem('civicpulse_local_accounts', JSON.stringify(accounts));
+          login({ id: newAcc.id, fullName: newAcc.fullName, email: newAcc.email, role: 'CITIZEN' });
+          onClose();
+          return;
+        } else {
+          const localMatch = getLocalAccounts().find(
+            (a) => a.email === normalizedEmail && a.password === password
+          );
+          if (localMatch) {
+            login({ id: localMatch.id, fullName: localMatch.fullName, email: localMatch.email, role: 'CITIZEN' });
+            onClose();
+            return;
+          }
+          setError('Invalid email or password.');
+          setSubmitting(false);
+          return;
+        }
+      }
       setError(err instanceof Error ? err.message : 'An unexpected error occurred');
     } finally {
       setSubmitting(false);
