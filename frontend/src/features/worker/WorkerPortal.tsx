@@ -575,9 +575,7 @@ export const WorkerPortal: React.FC = () => {
                               type="button"
                               onClick={() => {
                                 setResolvingTaskId(task.assignmentId);
-                                setEvidenceUrl(
-                                  'https://images.unsplash.com/photo-1584467541268-b040f83be3fd?w=800'
-                                );
+                                setEvidenceUrl('');
                               }}
                               className="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center space-x-2 transition-all"
                             >
@@ -645,11 +643,20 @@ export const WorkerPortal: React.FC = () => {
                               </div>
 
                               {evidenceUrl && (
-                                <img
-                                  src={evidenceUrl}
-                                  alt="After-work preview"
-                                  className="h-28 w-full object-cover rounded-lg border border-emerald-200"
-                                />
+                                <div className="relative bg-slate-50 rounded-xl border border-emerald-200 p-2">
+                                  <img
+                                    src={evidenceUrl}
+                                    alt="After-work preview"
+                                    className="w-full max-h-[420px] min-h-[220px] object-contain rounded-lg"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setEvidenceUrl('')}
+                                    className="absolute top-3 right-3 px-2.5 py-1 bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
                               )}
 
                               <div className="flex items-center justify-end space-x-2">

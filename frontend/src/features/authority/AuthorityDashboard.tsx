@@ -649,7 +649,7 @@ export const AuthorityDashboard: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Dispatch Notes / SLA</label>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Instruction</label>
                     <input
                       type="text"
                       value={assignReason}
@@ -672,7 +672,7 @@ export const AuthorityDashboard: React.FC = () => {
                     onClick={() => handleAssignSubmit(item.id)}
                     className="px-4 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-lg shadow-2xs"
                   >
-                    Confirm Dispatch
+                    Assign
                   </button>
                 </div>
               </div>
@@ -695,7 +695,7 @@ export const AuthorityDashboard: React.FC = () => {
                       <img
                         src={item.beforeMedia[0].secureUrl}
                         alt="Citizen before report"
-                        className="h-36 w-full object-cover rounded-lg border border-slate-100"
+                        className="w-full max-h-[420px] min-h-[200px] object-contain bg-slate-50 rounded-lg border border-slate-100"
                       />
                     ) : (
                       <div className="h-36 rounded-lg bg-slate-100 flex items-center justify-center text-xs text-slate-400">
@@ -713,7 +713,7 @@ export const AuthorityDashboard: React.FC = () => {
                         <img
                           src={item.resolutionEvidence[0].secureUrl}
                           alt="Worker after evidence"
-                          className="h-36 w-full object-cover rounded-lg border border-emerald-100"
+                          className="w-full max-h-[420px] min-h-[200px] object-contain bg-slate-50 rounded-lg border border-emerald-100"
                         />
                         <p className="text-xs text-slate-700 bg-emerald-50/60 p-2 rounded-lg">
                           <strong>Worker Note:</strong> {item.resolutionEvidence[0].note}

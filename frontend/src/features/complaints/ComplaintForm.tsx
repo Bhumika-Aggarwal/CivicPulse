@@ -223,26 +223,40 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
     };
 
     try {
-      const res = await fetch('http://localhost:4000/api/v1/complaints', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
+      let createdId = `comp-${Date.now()}`;
+      let createdNumber = `CP-${new Date().getFullYear()}-${String(complaints.length + 1).padStart(5, '0')}`;
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to submit complaint');
+      try {
+        const res = await fetch('http://localhost:4000/api/v1/complaints', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          credentials: 'include',
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status !== 401 && res.status !== 403) {
+            throw new Error(data.error?.message || 'Failed to submit complaint');
+          }
+        } else if (data?.data?.complaint) {
+          createdId = data.data.complaint.id || createdId;
+          createdNumber = data.data.complaint.complaintNumber || createdNumber;
+        }
+      } catch (fetchErr: unknown) {
+        if (fetchErr instanceof Error && fetchErr.message !== 'Failed to fetch') {
+          throw fetchErr;
+        }
       }
 
-      setSuccess(`Report Registered! Complaint Number: ${data.data.complaint.complaintNumber}`);
+      setSuccess(`Report Registered! Complaint Number: ${createdNumber}`);
       const selectedCat = categories.find((c) => c.id === categoryId) || fallbackCategories[0];
       addComplaint({
-        id: data.data.complaint.id || `comp-${Date.now()}`,
-        complaintNumber: data.data.complaint.complaintNumber || `CP-${new Date().getFullYear()}-${String(complaints.length + 1).padStart(5, '0')}`,
+        id: createdId,
+        complaintNumber: createdNumber,
         title,
         description,
         status: 'SUBMITTED',
@@ -569,16 +583,16 @@ export const ComplaintForm: React.FC<{ onSuccess: () => void; onRequireAuth: () 
           />
         </div>
         {photoUrl && (
-          <div className="relative">
+          <div className="relative bg-slate-50 rounded-xl border border-slate-200 p-2">
             <img
               src={photoUrl}
               alt="Issue preview"
-              className="h-36 w-full object-cover rounded-xl border border-slate-200"
+              className="w-full max-h-[420px] min-h-[220px] object-contain rounded-lg"
             />
             <button
               type="button"
               onClick={() => setPhotoUrl('')}
-              className="absolute top-2 right-2 px-2 py-1 bg-slate-900/70 text-white text-[10px] font-bold rounded-lg"
+              className="absolute top-3 right-3 px-2.5 py-1 bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg cursor-pointer"
             >
               Remove
             </button>

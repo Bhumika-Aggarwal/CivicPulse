@@ -173,7 +173,7 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
                 <img
                   src={selectedDetail.beforeMedia[0].secureUrl}
                   alt="Citizen report"
-                  className="h-44 w-full object-cover rounded-xl border border-slate-200"
+                  className="w-full max-h-[420px] min-h-[200px] object-contain bg-slate-50 rounded-xl border border-slate-200"
                 />
               </div>
             )}
@@ -187,7 +187,7 @@ export const ComplaintList: React.FC<{ refreshTrigger: number; onSwitchToSubmit:
                 <img
                   src={selectedDetail.resolutionEvidence[0].secureUrl}
                   alt="Resolution proof"
-                  className="h-44 w-full object-cover rounded-xl border border-emerald-200"
+                  className="w-full max-h-[420px] min-h-[200px] object-contain bg-white rounded-xl border border-emerald-200"
                 />
                 <p className="text-xs text-emerald-950">{selectedDetail.resolutionEvidence[0].note}</p>
               </div>

@@ -54,70 +54,63 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 bg-white flex flex-col md:flex-row overflow-y-auto">
-      {/* Left Visual Showcase Panel */}
-      <div className="hidden md:flex md:w-1/2 bg-gradient-to-br from-[#F0F5FF] via-[#E8F0FE] to-[#F8FAFC] p-12 flex-col justify-between relative overflow-hidden border-r border-slate-200/70">
+      {/* Left Editorial Dark Panel (#2D2D3A) */}
+      <div className="hidden md:flex md:w-1/2 bg-[#2D2D3A] text-white p-12 flex-col justify-between relative overflow-hidden">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#16336D] text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
+            <div className="w-9 h-9 rounded bg-[#F05A28] text-white flex items-center justify-center font-bold text-sm">
               CP
             </div>
             <div>
-              <span className="font-bold text-slate-900 block leading-none">CivicPulse</span>
-              <span className="text-[11px] text-slate-500">Citizen Grievance Platform</span>
+              <span className="font-display font-semibold text-white block leading-none text-lg">CivicPulse</span>
+              <span className="text-[11px] text-white/60">Citizen Grievance Platform</span>
             </div>
-          </div>
-          <div className="bg-white rounded-xl px-3.5 py-2 shadow-sm border border-slate-200/70 text-right">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
-              Active Citizens
-            </span>
-            <span className="text-sm font-extrabold text-[#16336D]">95+</span>
           </div>
         </div>
 
-        <div className="my-auto py-10 text-center max-w-md mx-auto space-y-4">
-          <h2 className="text-4xl font-extrabold tracking-tight text-slate-900 leading-tight">
+        <div className="my-auto py-10 text-left max-w-md mx-auto space-y-4">
+          <h2 className="font-display text-4xl font-semibold tracking-tight text-white leading-[1.15]">
             Your City,<br />
-            <span className="text-[#1E40AF]">Your</span>{' '}
-            <span className="text-[#F97316]">Voice.</span>
+            <span className="text-[#F05A28]">Your Voice.</span>
           </h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-white/75 leading-relaxed">
             Empowering citizens to report local infrastructure issues, track field repairs in real time, and hold authorities accountable — transparently.
           </p>
-          <div className="pt-4 flex flex-wrap items-center justify-center gap-2.5">
-            <span className="px-3 py-1.5 bg-white rounded-full text-xs font-semibold text-slate-700 border border-slate-200 shadow-xs">
+          <div className="pt-4 flex flex-wrap items-center gap-2.5">
+            <span className="px-3 py-1.5 bg-white/10 rounded text-xs font-medium text-white border border-white/15">
               Live Map Tracking
             </span>
-            <span className="px-3 py-1.5 bg-white rounded-full text-xs font-semibold text-slate-700 border border-slate-200 shadow-xs">
+            <span className="px-3 py-1.5 bg-white/10 rounded text-xs font-medium text-white border border-white/15">
               Photo Evidence
             </span>
-            <span className="px-3 py-1.5 bg-white rounded-full text-xs font-semibold text-slate-700 border border-slate-200 shadow-xs">
+            <span className="px-3 py-1.5 bg-white/10 rounded text-xs font-medium text-white border border-white/15">
               Verified Resolution
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>CivicPulse Smart City Operations</span>
+        <div className="flex items-center justify-between text-xs text-white/50">
+          <span>CivicPulse Municipal Portal</span>
           <span>24/7 Transparent SLA Tracking</span>
         </div>
       </div>
 
-      {/* Right Form Panel */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 bg-white">
-        <div className="w-full max-w-md">
+      {/* Right Form Card on #F5F5F5 Canvas */}
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 bg-[#F5F5F5]">
+        <div className="w-full max-w-md bg-white border border-[#E0E0E0] rounded-lg p-6 sm:p-8 shadow-float">
           <button
             type="button"
             onClick={onClose}
-            className="text-xs font-semibold text-slate-500 hover:text-slate-800 mb-6 inline-flex items-center gap-1 cursor-pointer"
+            className="text-xs font-medium text-[#6B6B6B] hover:text-[#1A1A1A] mb-6 inline-flex items-center gap-1 cursor-pointer"
           >
             ← Back to Home
           </button>
 
           <div className="mb-6">
-            <h2 className="text-2xl font-extrabold text-slate-900">
+            <h2 className="font-display text-2xl font-semibold text-[#1A1A1A]">
               {isRegister ? 'Create Account' : 'Welcome Back'}
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#6B6B6B] mt-1">
               {isRegister
                 ? 'Join CivicPulse and start making a difference in your neighborhood.'
                 : 'Sign in to report issues, dispatch crews, or track field repairs.'}
@@ -179,7 +172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-700 text-white font-medium rounded-lg text-sm transition-colors shadow-sm disabled:opacity-50"
+            className="w-full py-3 px-6 bg-[#F05A28] hover:bg-[#D94E1F] text-white font-medium rounded text-base transition-colors disabled:opacity-50"
           >
             {submitting
               ? 'Processing...'
