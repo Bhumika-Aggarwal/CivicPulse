@@ -39,6 +39,15 @@ export function App() {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const role = user?.role || 'CITIZEN';
+  const visibleComplaints =
+    role === 'CITIZEN'
+      ? complaints.filter((c) => {
+          if (!user) return false;
+          if (c.citizenId) return c.citizenId === user.id;
+          if (c.citizenEmail) return c.citizenEmail === user.email;
+          return false;
+        })
+      : complaints;
   const canCitizen = role === 'CITIZEN';
   const canSupervisor = role === 'SUPERVISOR';
   const canWorker = role === 'WORKER';
@@ -166,24 +175,24 @@ export function App() {
         {/* 4 Milanote Feature Cards (White + Colored Top Borders) */}
         <section className="grid grid-cols-2 md:grid-cols-4 gap-5">
           <div className="bg-surface border border-subtle border-t-4 border-t-[#F05A28] rounded-lg p-6">
-            <p className="font-display text-3xl font-semibold text-primary tabular-nums">{complaints.length}</p>
+            <p className="font-display text-3xl font-semibold text-primary tabular-nums">{visibleComplaints.length}</p>
             <p className="text-sm text-secondary mt-1">Complaints filed</p>
           </div>
           <div className="bg-surface border border-subtle border-t-4 border-t-[#198038] rounded-lg p-6">
             <p className="font-display text-3xl font-semibold text-[#198038] tabular-nums">
-              {complaints.filter((c) => c.status === 'RESOLVED').length}
+              {visibleComplaints.filter((c) => c.status === 'RESOLVED').length}
             </p>
             <p className="text-sm text-secondary mt-1">Complaints resolved</p>
           </div>
           <div className="bg-surface border border-subtle border-t-4 border-t-[#3B82F6] rounded-lg p-6">
             <p className="font-display text-3xl font-semibold text-[#1A1A1A] tabular-nums">
-              {complaints.filter((c) => c.status !== 'SUBMITTED' && c.status !== 'RESOLVED').length}
+              {visibleComplaints.filter((c) => c.status !== 'SUBMITTED' && c.status !== 'RESOLVED').length}
             </p>
             <p className="text-sm text-secondary mt-1">In progress</p>
           </div>
           <div className="bg-surface border border-subtle border-t-4 border-t-[#2D2D3A] rounded-lg p-6">
             <p className="font-display text-3xl font-semibold text-[#1A1A1A] tabular-nums">
-              {complaints.filter((c) => c.status === 'SUBMITTED').length}
+              {visibleComplaints.filter((c) => c.status === 'SUBMITTED').length}
             </p>
             <p className="text-sm text-secondary mt-1">Pending review</p>
           </div>
